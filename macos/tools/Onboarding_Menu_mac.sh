@@ -380,16 +380,20 @@ find_agent_pkg() {
 AGENT_URL="${NSIGHT_AGENT_URL:-https://drive.usercontent.google.com/download?id=1OhjyAdqQUM4DxE8g-pXkhTxoJGmcYUWL&export=download&confirm=t}"
 
 download_agent_pkg() {
-    local dest="$HOME/Downloads/OSX_AGENT_HELFY_RW.ZIP" tmp
-    mkdir -p "$HOME/Downloads" || return 1
-    tmp="$dest.part"
-    echo 'Downloading the N-sight Mac agent from Google Drive...'
-    curl -fsSL "${CURL_RETRY[@]}" --connect-timeout 30 --max-time 900 -o "$tmp" "$AGENT_URL" || { rm -f "$tmp"; return 1; }
+    # Saved to ~/Library/Caches/Helfy, NOT ~/Downloads: macOS blocks Terminal from Downloads until
+    # someone clicks "Allow" (privacy), which made the agent look missing after a good download.
+    local dir="$HOME/Library/Caches/Helfy" dest tmp err
+    dest="$dir/OSX_AGENT_HELFY_RW.ZIP"; tmp="$dest.part"
+    mkdir -p "$dir" || { echo "Cannot create $dir" >&2; return 1; }
+    echo 'Downloading the N-sight Mac agent from Google Drive (~80 MB)...' >&2
+    if ! err=$(curl -fsSL "${CURL_RETRY[@]}" --connect-timeout 30 --max-time 900 -o "$tmp" "$AGENT_URL" 2>&1); then
+        rm -f "$tmp"; echo "Agent download failed: ${err:-curl error}" >&2; return 1
+    fi
     # Must be a real agent package, not a Drive HTML error/consent page.
     if /usr/bin/unzip -l "$tmp" 2>/dev/null | grep -qi 'install\.pkg'; then
         mv -f "$tmp" "$dest" && printf '%s\n' "$dest"
     else
-        rm -f "$tmp"; echo 'Download is not an N-sight agent ZIP (Drive link changed or not shared?).'; return 1
+        rm -f "$tmp"; echo 'Download is not an N-sight agent ZIP (Drive link changed or not shared?).' >&2; return 1
     fi
 }
 
@@ -436,15 +440,14 @@ collect_inputs() {
     if [[ ${SELECTED[$I_AGENT]} == 1 ]]; then
         while true; do
             # Dashboard links expire; use the newest RW package the technician downloaded.
+            # Company package from Drive first (always the current one); retried on every Enter.
+            AGENT_PKG=$(download_agent_pkg | tail -1 || true)
+            [[ "$AGENT_PKG" != */OSX_AGENT_HELFY_RW.ZIP ]] || { echo "Agent package: $AGENT_PKG"; break; }
             AGENT_PKG=$(find_agent_pkg)
-            [[ -z "$AGENT_PKG" ]] || break
-            if [[ -z "${AGENT_DL_TRIED:-}" ]]; then
-                AGENT_DL_TRIED=1
-                AGENT_PKG=$(download_agent_pkg | tail -1 || true)
-                [[ "$AGENT_PKG" != */OSX_AGENT_HELFY_RW.ZIP ]] || { echo "Agent package: $AGENT_PKG"; break; }
-                AGENT_PKG=''
-            fi
-            printf '\nNo OSX_AGENT_*_RW.ZIP in ~/Downloads.\nN-sight dashboard > Download Agent > Mac, save to Downloads, then press Enter (s = skip agent): '
+            [[ -z "$AGENT_PKG" ]] || { echo "Agent package: $AGENT_PKG"; break; }
+            printf '\nNo N-sight agent: the Drive download failed (see above) and no OSX_AGENT_*.ZIP in ~/Downloads.\n'
+            printf 'Check the internet, or save the agent from the N-sight dashboard to Downloads (if macOS asks\n'
+            printf 'whether Terminal may access Downloads, click Allow). Enter = try again, s = skip agent: '
             IFS= read -r answer || answer=s   # no terminal input: skip, never loop forever
             if [[ "$answer" == s || "$answer" == S ]]; then
                 SELECTED[$I_AGENT]=0; RESULTS[$I_AGENT]='Skipped - no agent package'; break
