@@ -34,28 +34,61 @@ onboard_main() {
     local tty="${ONBOARD_TTY:-/dev/tty}"   # override only for automated tests
     [[ -r "$tty" ]] || { err 'No terminal (/dev/tty). Run it from Terminal.app.'; return 1; }
 
-    # 0. Full Disk Access for the terminal app. Without it macOS silently blocks Downloads,
-    #    Desktop and protected settings, and tasks look like they failed (Nir, 2026-11-29).
-    #    Can't be granted by a script - open the right Settings page and wait for the click.
+    # 0. Pre-flight. Full Disk Access for the terminal app: without it macOS silently blocks
+    #    Downloads, Desktop and protected settings and tasks look failed (Nir, 2026-11-29).
+    #    A script can't grant it: pop a dialog, open the exact Settings page, continue by itself
+    #    as soon as it is on. Text fallback when there is no GUI (SSH).
     has_fda() { ls "$HOME/Library/Application Support/com.apple.TCC" >/dev/null 2>&1; }
     if [[ -z "${ONBOARD_SKIP_FDA:-}${ONBOARD_TTY:-}" ]] && ! has_fda; then
-        local app ans
+        local app ans pid btn dlg major end
         case "${TERM_PROGRAM:-}" in Apple_Terminal|'') app=Terminal ;; iTerm.app) app=iTerm ;; *) app=$TERM_PROGRAM ;; esac
-        say "Permission needed first: Full Disk Access for $app"
-        echo "   System Settings is opening at Privacy & Security > Full Disk Access."
-        echo "   1. Turn ON \"$app\" (not listed? click +, Applications > Utilities > $app)."
-        echo "   2. If macOS offers \"Quit & Reopen\", click it and run the command again."
-        open 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles' 2>/dev/null \
-            || open 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles' 2>/dev/null
-        exec 7<"$tty"
-        while ! has_fda; do
-            printf '   Enter = check again, s = continue without it: '
-            IFS= read -r ans <&7 || ans=s
-            [[ "$ans" == s || "$ans" == S ]] && { echo '   continuing WITHOUT Full Disk Access (some steps may fail)'; break; }
-            has_fda || echo "   Not yet. If $app is already ON: Quit $app (Cmd+Q), open it and run the command again."
+        major=$(sw_vers -productVersion | cut -d. -f1)
+        open_fda() {
+            if [[ ${major:-0} -ge 13 ]]; then open 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles'
+            else open 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'; fi >/dev/null 2>&1
+        }
+        say "Permission needed first: Full Disk Access for $app (popup on screen)"
+        open_fda
+        dlg=$(mktemp "${TMPDIR:-/tmp}/helfy-dlg.XXXXXX"); end=$((SECONDS + 900))
+        while ! has_fda && [[ $SECONDS -lt $end ]]; do
+            /usr/bin/osascript -e 'on run argv' \
+                -e 'display dialog (item 1 of argv) with title "Helfy setup - allow Full Disk Access" buttons {"Skip", "Open Settings", "Done"} default button "Done" with icon caution giving up after 900' \
+                -e 'end run' -- "Setup needs Full Disk Access for $app.
+
+1. In System Settings > Privacy & Security > Full Disk Access, turn ON \"$app\"
+   (not listed? click +, Applications > Utilities > $app).
+2. If macOS asks to \"Quit & Reopen\", click it and run the setup again.
+
+This window closes by itself when it is on." >"$dlg" 2>/dev/null &
+            pid=$!
+            while kill -0 "$pid" 2>/dev/null && ! has_fda; do sleep 2; done
+            kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; btn=$(cat "$dlg" 2>/dev/null)
+            has_fda && break
+            case "$btn" in
+                *Skip*|*'gave up:true'*) echo '   continuing WITHOUT Full Disk Access (some steps may fail)'; break ;;
+                *Open*) open_fda ;;
+                *Done*) echo "   Not on yet. If $app is already ON: quit $app (Cmd+Q), open it, run the setup again." ;;
+                *)  # no GUI: text prompt
+                    printf '   Turn on Full Disk Access for %s. Enter = check again, s = skip: ' "$app"
+                    IFS= read -r ans <"$tty" || ans=s
+                    [[ "$ans" == s || "$ans" == S ]] && { echo '   continuing WITHOUT Full Disk Access'; break; } ;;
+            esac
         done
-        exec 7<&-
+        rm -f "$dlg"
         has_fda && echo '   Full Disk Access OK'
+    fi
+    # Free space (installers + Homebrew need ~10 GB) and power (a dead battery mid-install).
+    local free_gb
+    free_gb=$(df -g / 2>/dev/null | awk 'NR==2{print $4}')
+    if [[ -n "$free_gb" && "$free_gb" -lt 10 ]]; then
+        err "Only ${free_gb} GB free on the disk - free at least 10 GB, then run again."; return 1
+    fi
+    if pmset -g batt 2>/dev/null | grep -q "Battery Power"; then
+        local pct; pct=$(pmset -g batt | grep -Eo '[0-9]+%' | head -1 | tr -d %)
+        echo "   On battery (${pct:-?}%) - plug in the charger; setup keeps the Mac awake."
+        if [[ -n "$pct" && "$pct" -lt 20 ]]; then
+            /usr/bin/osascript -e 'display dialog "Battery is low. Plug in the charger before setup continues." with title "Helfy setup" buttons {"Continue"} default button 1 with icon caution giving up after 120' >/dev/null 2>&1 || true
+        fi
     fi
 
     # 1. Internet.

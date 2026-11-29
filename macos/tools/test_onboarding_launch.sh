@@ -2,6 +2,7 @@
 # Safe regression: no app launches, installs or user preference changes.
 set -euo pipefail
 cd "$(dirname "$0")"
+export HELFY_NO_PERMS=1   # never pop permission dialogs in tests
 source ./Onboarding_Menu_mac.sh
 SELECTED=(0 0 0 1 1 0 1 1 1 0 1 1 1 1 0 0 1 1 0 0 0 0 0)
 LOG_FILE=/dev/null

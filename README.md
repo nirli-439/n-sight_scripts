@@ -104,9 +104,12 @@ Terminal, **as the signed-in user, not with `sudo`**:
 curl -fsSL is.gd/helfymac | bash
 ```
 
-First it checks **Full Disk Access** for Terminal: if missing it opens System Settings > Privacy &
-Security > Full Disk Access - turn Terminal on ("Quit & Reopen" if asked, then run again). Without it
-macOS silently blocks Downloads/Desktop and protected settings.
+**Permissions pop up by themselves.** Before starting: a dialog asks for **Full Disk Access** for Terminal
+(opens the right Settings page and continues on its own once it is on; "Quit & Reopen" if asked, then run
+again), checks 10 GB free disk and warns on low battery. After the installers: one dialog per approval
+macOS still wants (system extensions waiting, Bitdefender / N-sight Full Disk Access, MSP Anywhere /
+Take Control Accessibility + Screen Recording) - each opens its Settings page and closes by itself when
+allowed; anything not covered by the MDM PPPC profile. Results are in the final summary.
 
 
 No menu, run the defaults: `curl -fsSL is.gd/helfymac | bash -s -- --auto --name IA-123`

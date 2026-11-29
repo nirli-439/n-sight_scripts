@@ -50,6 +50,109 @@ popup() {
         -e 'end run' -- "$1" "$2" >/dev/null 2>&1 || true
 }
 
+# ---- "Allow" permissions: pop up a dialog, open the exact Settings page, close by itself
+# as soon as macOS reports the permission granted (polled every 3 s). Never blocks forever.
+SYS_TCC='/Library/Application Support/com.apple.TCC/TCC.db'
+MDM_TCC='/Library/Application Support/com.apple.TCC/MDMOverrides.plist'
+PERMS_SUMMARY=''
+
+open_pane() {   # open_pane Privacy_AllFiles | Privacy_ScreenCapture | Privacy_Accessibility | Extensions
+    local major; major=$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)
+    if [[ "$1" == Extensions ]]; then
+        if [[ ${major:-0} -ge 13 ]]; then open 'x-apple.systempreferences:com.apple.LoginItems-Settings.extension'
+        else open 'x-apple.systempreferences:com.apple.preference.security?General'; fi
+    elif [[ ${major:-0} -ge 13 ]]; then open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?$1"
+    else open "x-apple.systempreferences:com.apple.preference.security?$1"; fi
+} >/dev/null 2>&1
+
+# ask_allow TITLE MESSAGE PANE CHECK_FUNCTION -> 0 granted, 1 skipped / timed out (15 min)
+ask_allow() {
+    local title=$1 msg=$2 pane=$3 check=$4 pid btn f="$WORK/dialog.out" end=$((SECONDS + 900))
+    "$check" && return 0
+    echo ">>> $title: $msg" | tee -a "$LOG_FILE"
+    open_pane "$pane"
+    while [[ $SECONDS -lt $end ]]; do
+        : >"$f"
+        /usr/bin/osascript -e 'on run argv' \
+            -e 'display dialog (item 2 of argv) with title (item 1 of argv) buttons {"Skip", "Open Settings", "Done"} default button "Done" with icon caution giving up after 900' \
+            -e 'end run' -- "Helfy setup - $title" "$msg
+
+This window closes by itself when it is allowed." >"$f" 2>/dev/null &
+        pid=$!
+        while kill -0 "$pid" 2>/dev/null; do
+            if "$check"; then kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; echo "    allowed: $title" | tee -a "$LOG_FILE"; return 0; fi
+            sleep 3
+        done
+        wait "$pid" 2>/dev/null; btn=$(cat "$f" 2>/dev/null)
+        "$check" && { echo "    allowed: $title" | tee -a "$LOG_FILE"; return 0; }
+        case "$btn" in
+            *Skip*|*'gave up:true'*) break ;;
+            *Open*) open_pane "$pane" ;;
+            '') sleep 3 ;;   # no GUI (e.g. SSH): keep polling quietly until the deadline
+        esac
+    done
+    echo "    NOT allowed: $title" | tee -a "$LOG_FILE"
+    return 1
+}
+
+# Is SERVICE allowed for any client matching the regex (TCC database or MDM PPPC profile)?
+# Returns 2 when it cannot be read (Terminal without Full Disk Access) - then we don't nag.
+tcc_allowed() {   # tcc_allowed kTCCServiceX REGEX [mdm]
+    local rows
+    rows=$(/usr/bin/sudo -n /usr/bin/sqlite3 "$SYS_TCC" "select client from access where service='$1' and auth_value=2;" 2>/dev/null) || return 2
+    printf '%s\n' "$rows" | grep -Eiq "$2" && return 0
+    [[ "${3:-}" == mdm ]] || return 1
+    /usr/bin/sudo -n /usr/bin/plutil -p "$MDM_TCC" 2>/dev/null \
+        | awk '/^  "[^"]+" => \{/{c=$1} /^    "kTCCService[A-Za-z]+" => /{print c, $1}' \
+        | grep -F "\"$1\"" | grep -Eiq "$2"
+}
+
+RC_RE='msp ?anywhere|mspa|takecontrol|take ?control|swi|n-able|nable|beanywhere'
+BD_RE='bitdefender'
+AGENT_RE='rmmagent|n-able|nable'
+remote_app_installed() {
+    ls -d /Applications/*.app /Library/MSP\ Anywhere* /Library/Application\ Support/MSP\ Anywhere* 2>/dev/null \
+        | grep -Eiq 'msp anywhere|take ?control'
+}
+no_ext_waiting() { ! systemextensionsctl list 2>/dev/null | grep -q 'waiting for user'; }
+bd_fda()  { tcc_allowed kTCCServiceSystemPolicyAllFiles "$BD_RE" mdm; [[ $? != 1 ]]; }
+agent_fda() { tcc_allowed kTCCServiceSystemPolicyAllFiles "$AGENT_RE" mdm; [[ $? != 1 ]]; }
+rc_screen() { tcc_allowed kTCCServiceScreenCapture "$RC_RE"; [[ $? != 1 ]]; }
+rc_access() { tcc_allowed kTCCServiceAccessibility "$RC_RE" mdm; [[ $? != 1 ]]; }
+
+# After the installers: everything macOS still wants a human "Allow" for, one popup each.
+request_permissions() {
+    [[ -z "${HELFY_NO_PERMS:-}" ]] || return 0
+    local waiting r
+    echo; echo 'Checking permissions macOS still wants approved...' | tee -a "$LOG_FILE"
+    waiting=$(systemextensionsctl list 2>/dev/null | awk -F'\t' '/waiting for user/{print $NF}' | sed 's/ (.*//' | sort -u | tr '\n' ',' | sed 's/,$//; s/,/, /g')
+    if [[ -n "$waiting" ]]; then
+        ask_allow 'Allow system extensions' "Turn ON / Allow: $waiting
+(System Settings > General > Login Items & Extensions; admin password may be asked)" Extensions no_ext_waiting \
+            && r=OK || r='NOT approved'; PERMS_SUMMARY+="System extensions: $r"$'\n'
+    fi
+    if [[ -d /Library/Bitdefender ]] && ! bd_fda; then
+        ask_allow 'Bitdefender: Full Disk Access' 'Turn ON every Bitdefender entry in Full Disk Access.' Privacy_AllFiles bd_fda \
+            && r=OK || r='NOT allowed'; PERMS_SUMMARY+="Bitdefender Full Disk Access: $r"$'\n'
+    fi
+    if [[ -d /usr/local/rmmagent ]] && ! agent_fda; then
+        ask_allow 'N-sight agent: Full Disk Access' 'Turn ON the N-sight / rmmagent entries in Full Disk Access.' Privacy_AllFiles agent_fda \
+            && r=OK || r='NOT allowed'; PERMS_SUMMARY+="N-sight Full Disk Access: $r"$'\n'
+    fi
+    if remote_app_installed; then
+        if ! rc_access; then
+            ask_allow 'Remote support: Accessibility' 'Turn ON MSP Anywhere / Take Control in Accessibility (lets IT control the mouse when you ask for help).' Privacy_Accessibility rc_access \
+                && r=OK || r='NOT allowed'; PERMS_SUMMARY+="Remote support Accessibility: $r"$'\n'
+        fi
+        if ! rc_screen; then
+            ask_allow 'Remote support: Screen Recording' 'Turn ON MSP Anywhere / Take Control in Screen & System Audio Recording (Apple requires this one click).' Privacy_ScreenCapture rc_screen \
+                && r=OK || r='NOT allowed'; PERMS_SUMMARY+="Remote support Screen Recording: $r"$'\n'
+        fi
+    fi
+    [[ -n "$PERMS_SUMMARY" ]] || echo '    nothing to approve' | tee -a "$LOG_FILE"
+    return 0
+}
+
 confirm_remove() {
     local answer
     printf '\nWARNING: Removing N-sight disconnects monitoring. Take Control is preserved.\nType REMOVE to confirm: '
@@ -345,6 +448,8 @@ run_selected() {
         [[ ${SELECTED[$i]:-0} != 1 && ${RESULTS[$i]} != Cancelled* && ${RESULTS[$i]} != Skipped* ]] || summary+="${NAMES[$i]}: ${RESULTS[$i]}"$'\n'
     done
     if [[ $count != 0 ]]; then
+        request_permissions
+        [[ -z "$PERMS_SUMMARY" ]] || summary+=$'\n'"Permissions:"$'\n'"$PERMS_SUMMARY"
         checks=$(final_checks)
         printf '\nFinal checks:\n%s\n' "$checks" | tee -a "$LOG_FILE"
     fi

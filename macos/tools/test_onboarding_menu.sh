@@ -3,6 +3,7 @@
 set -eu
 cd "$(dirname "$0")"
 [[ -f Onboarding_Menu_mac.sh ]] || { echo 'FAIL: onboarding menu missing'; exit 1; }
+export HELFY_NO_PERMS=1   # never pop permission dialogs in tests
 source ./Onboarding_Menu_mac.sh
 n=${#NAMES[@]}
 [[ $n == 23 && ${#PATHS[@]} == $n && ${#SELECTED[@]} == $n && ${#TIMEOUTS[@]} == $n && ${#APPS[@]} == $n && ${#RESULTS[@]} == $n ]] \
