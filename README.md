@@ -104,6 +104,11 @@ Terminal, **as the signed-in user, not with `sudo`**:
 curl -fsSL is.gd/helfymac | bash
 ```
 
+First it checks **Full Disk Access** for Terminal: if missing it opens System Settings > Privacy &
+Security > Full Disk Access - turn Terminal on ("Quit & Reopen" if asked, then run again). Without it
+macOS silently blocks Downloads/Desktop and protected settings.
+
+
 No menu, run the defaults: `curl -fsSL is.gd/helfymac | bash -s -- --auto --name IA-123`
 
 `is.gd/helfymac` is a public shortlink (cannot be edited or deleted) that redirects to

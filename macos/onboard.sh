@@ -34,6 +34,30 @@ onboard_main() {
     local tty="${ONBOARD_TTY:-/dev/tty}"   # override only for automated tests
     [[ -r "$tty" ]] || { err 'No terminal (/dev/tty). Run it from Terminal.app.'; return 1; }
 
+    # 0. Full Disk Access for the terminal app. Without it macOS silently blocks Downloads,
+    #    Desktop and protected settings, and tasks look like they failed (Nir, 2026-11-29).
+    #    Can't be granted by a script - open the right Settings page and wait for the click.
+    has_fda() { ls "$HOME/Library/Application Support/com.apple.TCC" >/dev/null 2>&1; }
+    if [[ -z "${ONBOARD_SKIP_FDA:-}${ONBOARD_TTY:-}" ]] && ! has_fda; then
+        local app ans
+        case "${TERM_PROGRAM:-}" in Apple_Terminal|'') app=Terminal ;; iTerm.app) app=iTerm ;; *) app=$TERM_PROGRAM ;; esac
+        say "Permission needed first: Full Disk Access for $app"
+        echo "   System Settings is opening at Privacy & Security > Full Disk Access."
+        echo "   1. Turn ON \"$app\" (not listed? click +, Applications > Utilities > $app)."
+        echo "   2. If macOS offers \"Quit & Reopen\", click it and run the command again."
+        open 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles' 2>/dev/null \
+            || open 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles' 2>/dev/null
+        exec 7<"$tty"
+        while ! has_fda; do
+            printf '   Enter = check again, s = continue without it: '
+            IFS= read -r ans <&7 || ans=s
+            [[ "$ans" == s || "$ans" == S ]] && { echo '   continuing WITHOUT Full Disk Access (some steps may fail)'; break; }
+            has_fda || echo "   Not yet. If $app is already ON: Quit $app (Cmd+Q), open it and run the command again."
+        done
+        exec 7<&-
+        has_fda && echo '   Full Disk Access OK'
+    fi
+
     # 1. Internet.
     if [[ -z "${ONBOARD_TARBALL_URL:-}" ]]; then
         say 'Checking internet...'
