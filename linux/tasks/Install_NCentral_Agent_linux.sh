@@ -8,19 +8,18 @@
 #     its install.sh with the customer/registration settings, then waits for
 #     nagent.service to become active.
 #
-# REGISTRATION TOKEN (never stored in this public repo):
-#     - Onboarding menu: asked at run time and passed on stdin (--token-stdin)
-#     - Manual:  sudo NCENTRAL_TOKEN=xxxxxxxx-xxxx-... bash Install_NCentral_Agent_linux.sh
-#     Token lives in 1Password; renew it in N-central > Administration > Defaults >
-#     Agent and Probe Settings (current one expires 2026-12-21).
+# REGISTRATION TOKEN:
+#     Baked in below (expires 2026-12-21). Renew in N-central > Administration >
+#     Defaults > Agent and Probe Settings, replace REGISTRATION_TOKEN and push.
+#     Override without editing:  sudo NCENTRAL_TOKEN=... bash Install_NCentral_Agent_linux.sh
 #
 # EXIT CODES:
 #     0    = Success (installed now, or already running)
 #     1001 = Warning (installed but nagent not active yet)
-#     1002 = Critical (no/invalid token, unsupported OS, download or install failure)
+#     1002 = Critical (invalid token, unsupported OS, download or install failure)
 #
 # EXECUTION:
-#     Linux (local):  sudo NCENTRAL_TOKEN=... bash Install_NCentral_Agent_linux.sh
+#     Linux (local):  sudo bash Install_NCentral_Agent_linux.sh
 #     Linux (menu):   option "N-central agent" in linux/tools/Onboarding_Menu_linux.sh
 #
 # NOTES:
@@ -31,6 +30,7 @@
 SERVER_URL="ncod151.n-able.com"
 CUSTOMER_ID="1863"
 CUSTOMER_NAME="110fe1106a5950f5d8172124fb7c8f7481971fcf40fbde9a981c5bc7a33f49fd"   # customer GUID from N-central's installer
+REGISTRATION_TOKEN="a6ce7aad-ce48-ef60-9f78-c372f177e14d"                         # expires 2026-12-21
 
 fail() { echo "CRITICAL: $*"; exit 1002; }
 
@@ -42,13 +42,8 @@ if systemctl is-active --quiet nagent 2>/dev/null; then
     exit 0
 fi
 
-#Registration token: stdin (menu) or NCENTRAL_TOKEN (manual)
-TOKEN="${NCENTRAL_TOKEN:-}"
-if [ "${1:-}" = "--token-stdin" ]; then
-    IFS= read -r TOKEN || true
-fi
-TOKEN="$(printf '%s' "$TOKEN" | tr -d '[:space:]')"
-[ -n "$TOKEN" ] || fail "no registration token (set NCENTRAL_TOKEN or use --token-stdin)"
+#Registration token (NCENTRAL_TOKEN overrides the baked-in one)
+TOKEN="$(printf '%s' "${NCENTRAL_TOKEN:-$REGISTRATION_TOKEN}" | tr -d '[:space:]')"
 [[ "$TOKEN" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] \
     || fail "registration token does not look like xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
 

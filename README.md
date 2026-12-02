@@ -274,7 +274,7 @@ by default or by the "all" shortcut.** Use arrows to reach options 11-15:
 12. APT update/upgrade + available firmware updates
 13. Offboard selected inactive local users (**optional/destructive account change**)
 14. Enable SSH (OpenSSH server enabled at boot; existing authentication/host keys/firewall preserved)
-15. N-central agent (N-able `nagent`, Ubuntu x86_64). When you press Enter the menu asks for the **registration token**, which is in 1Password and never in this repo. Leave it empty to skip. It is not asked if `nagent` is already running. Manual run: `sudo NCENTRAL_TOKEN=... bash linux/tasks/Install_NCentral_Agent_linux.sh`
+15. N-central agent (N-able `nagent`, Ubuntu x86_64). Registration token is baked into `linux/tasks/Install_NCentral_Agent_linux.sh` (expires **2026-12-21**; renew in N-central and push). Skipped if `nagent` is already running. Manual run: `sudo bash linux/tasks/Install_NCentral_Agent_linux.sh`
 
 Installers finish before Chrome, Slack, Antigravity and Workbench launch as the user in an
 existing graphical session. CLI agents are installed/version-checked, not started

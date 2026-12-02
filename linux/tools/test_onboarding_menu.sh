@@ -35,14 +35,5 @@ toggle 9; [[ ${SELECTED[9]} == 0 ]]; toggle 9; [[ ${SELECTED[9]} == 1 ]]
     sudo() { [[ "$1" == python3 && "$2" == "$WORK/task-12.py" && "$3" == --keep && "$4" == "$(id -un)" ]]; }
     run_task 12
     [[ ${RESULTS[12]} == Done ]] || exit 1
-    # N-central: token goes on stdin, never on the command line; no token = skipped
-    printf '#!/bin/bash\n' > "$WORK/task-14.sh"
-    NCENTRAL_TOKEN=''
-    run_task 14 && exit 1
-    [[ ${RESULTS[14]} == 'Skipped - no token' ]] || exit 1
-    NCENTRAL_TOKEN=11111111-2222-3333-4444-555555555555
-    sudo() { [[ "$*" != *1111* && "${@: -1}" == --token-stdin ]] || exit 1; [[ "$(cat)" == "$NCENTRAL_TOKEN" ]]; }
-    run_task 14
-    [[ ${RESULTS[14]} == Done ]] || exit 1
 )
-echo 'PASS: defaults, ordered queue, failure continuation, user-scoped AI install, downloads fail closed, launch after queue and one summary, N-central token via stdin'
+echo 'PASS: defaults, ordered queue, failure continuation, user-scoped AI install, downloads fail closed, launch after queue and one summary'
