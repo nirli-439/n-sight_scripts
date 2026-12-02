@@ -257,8 +257,8 @@ curl -fSL https://raw.githubusercontent.com/nirli-439/n-sight_scripts/main/linux
 Ubuntu **22.04+**; the screen-lock policy requires **GNOME**. Chrome and Slack
 use system Flatpak/Flathub (their availability depends on CPU architecture).
 Use Up/Down + Space (1-9/0 also toggle options 1-10); Enter runs selections
-sequentially. Options 1-12 and 14 are selected by default. **Offboarding is never selected
-by default or by the "all" shortcut.** Use arrows to reach options 11-14:
+sequentially. Options 1-12, 14 and 15 are selected by default. **Offboarding is never selected
+by default or by the "all" shortcut.** Use arrows to reach options 11-15:
 
 1. Google Chrome
 2. Bitdefender GravityZone (organization package)
@@ -274,6 +274,7 @@ by default or by the "all" shortcut.** Use arrows to reach options 11-14:
 12. APT update/upgrade + available firmware updates
 13. Offboard selected inactive local users (**optional/destructive account change**)
 14. Enable SSH (OpenSSH server enabled at boot; existing authentication/host keys/firewall preserved)
+15. N-central agent (N-able `nagent`, Ubuntu x86_64). When you press Enter the menu asks for the **registration token**, which is in 1Password and never in this repo. Leave it empty to skip. It is not asked if `nagent` is already running. Manual run: `sudo NCENTRAL_TOKEN=... bash linux/tasks/Install_NCentral_Agent_linux.sh`
 
 Installers finish before Chrome, Slack, Antigravity and Workbench launch as the user in an
 existing graphical session. CLI agents are installed/version-checked, not started

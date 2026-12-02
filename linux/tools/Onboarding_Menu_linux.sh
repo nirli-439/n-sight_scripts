@@ -3,11 +3,12 @@
 # Downloads are staged before running. Root tasks get umask 022; logs stay private.
 set -o pipefail
 BASE_URL=https://raw.githubusercontent.com/nirli-439/n-sight_scripts/main/linux
-NAMES=('Google Chrome' 'Bitdefender' 'Screen lock (15 minutes)' 'Git setup' 'Slack' 'Claude Code' 'Codex CLI' 'Antigravity' 'Docker + Compose' 'Twingate' 'MySQL Workbench' 'System + firmware updates' 'Offboard local users' 'Enable SSH')
-PATHS=('tasks/Install_Chrome_linux.sh' 'tasks/Install_Bitdefender_linux.sh' 'tasks/Remediate_ScreenLock_Timeout_linux.sh' '' 'tasks/Install_Slack_linux.sh' 'tools/Install_AI_Tool_linux.sh' 'tools/Install_AI_Tool_linux.sh' 'tools/Install_AI_Tool_linux.sh' 'tasks/Install_Docker_linux.sh' 'tasks/Install_Twingate_linux.sh' 'tasks/Install_MySQLWorkbench_linux.sh' 'tasks/Update_System_Firmware_linux.sh' 'tools/Offboard_Users_linux.py' 'tasks/Enable_SSH_linux.sh')
-ARGS=('' '' '' '' '' claude-code codex antigravity '' '' '' '' '' '')
-SELECTED=(1 1 1 1 1 1 1 1 1 1 1 1 0 1)
-RESULTS=(Ready Ready Ready Ready Ready Ready Ready Ready Ready Ready Ready Ready Optional Ready)
+NAMES=('Google Chrome' 'Bitdefender' 'Screen lock (15 minutes)' 'Git setup' 'Slack' 'Claude Code' 'Codex CLI' 'Antigravity' 'Docker + Compose' 'Twingate' 'MySQL Workbench' 'System + firmware updates' 'Offboard local users' 'Enable SSH' 'N-central agent')
+PATHS=('tasks/Install_Chrome_linux.sh' 'tasks/Install_Bitdefender_linux.sh' 'tasks/Remediate_ScreenLock_Timeout_linux.sh' '' 'tasks/Install_Slack_linux.sh' 'tools/Install_AI_Tool_linux.sh' 'tools/Install_AI_Tool_linux.sh' 'tools/Install_AI_Tool_linux.sh' 'tasks/Install_Docker_linux.sh' 'tasks/Install_Twingate_linux.sh' 'tasks/Install_MySQLWorkbench_linux.sh' 'tasks/Update_System_Firmware_linux.sh' 'tools/Offboard_Users_linux.py' 'tasks/Enable_SSH_linux.sh' 'tasks/Install_NCentral_Agent_linux.sh')
+ARGS=('' '' '' '' '' claude-code codex antigravity '' '' '' '' '' '' '')
+SELECTED=(1 1 1 1 1 1 1 1 1 1 1 1 0 1 1)
+RESULTS=(Ready Ready Ready Ready Ready Ready Ready Ready Ready Ready Ready Ready Optional Ready Ready)
+NCENTRAL_TOKEN=''
 
 toggle() { SELECTED[$1]=$((1 - SELECTED[$1])); }
 select_all() {
@@ -50,6 +51,16 @@ setup_git() {
     printf 'Git identity: %s <%s>. Existing credentials/signing preserved.\n' "$name" "$email"
 }
 
+ask_ncentral_token() {
+    # The registration token is never stored in this public repo; ask once per run.
+    [[ ${SELECTED[14]:-0} == 1 && -z $NCENTRAL_TOKEN ]] || return 0
+    if systemctl is-active --quiet nagent 2>/dev/null; then NCENTRAL_TOKEN=installed; return 0; fi
+    printf '\nN-central registration token (1Password; empty = skip the agent): '
+    IFS= read -rs NCENTRAL_TOKEN || NCENTRAL_TOKEN=''
+    printf '\n'
+    NCENTRAL_TOKEN=${NCENTRAL_TOKEN//[[:space:]]/}
+}
+
 prepare_tasks() {
     local i file
     for ((i=0; i<${#NAMES[@]}; i++)); do
@@ -78,6 +89,8 @@ run_task() {
     local i="$1" rc
     case "$i" in
         3) setup_git; rc=$? ;;
+        14) [[ -n $NCENTRAL_TOKEN ]] || { RESULTS[$i]='Skipped - no token'; return 1; }
+            printf '%s\n' "$NCENTRAL_TOKEN" | sudo /bin/bash -c 'umask 022; exec /bin/bash "$@"' bash "$WORK/task-$i.sh" --token-stdin; rc=$? ;;
         12) sudo python3 "$WORK/task-$i.py" --keep "$(id -un)"; rc=$? ;;
         5|6) /bin/bash "$WORK/task-$i.sh" "${ARGS[$i]}"; rc=$? ;;
         7) prepare_antigravity_deps && /bin/bash "$WORK/task-$i.sh" "${ARGS[$i]}"; rc=$? ;;
@@ -159,6 +172,7 @@ menu() {
             0) toggle 9 ;;
             a|A) select_all ;;
             ''|r|R)
+                ask_ncentral_token
                 if prepare_tasks && sudo -v; then run_selected
                 else finish_popup 'Not started' 'Download or administrator authentication failed; queue not run.'; fi
                 printf '\nPress any key to return...'; IFS= read -rsn1 key || return 0 ;;
