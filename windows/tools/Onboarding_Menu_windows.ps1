@@ -4,8 +4,8 @@
 #   irm https://raw.githubusercontent.com/nirli-439/n-sight_scripts/main/windows/tools/Onboarding_Menu_windows.ps1 | iex
 # Or double-click windows/tools/Onboarding_Menu_windows.cmd
 #
-# Before running: download the N-sight Windows agent from the dashboard into Downloads
-# (links expire, so nothing is baked in). Type item numbers to toggle, Enter to run.
+# N-central agent is downloaded from our N-central server by its task (nothing to prepare).
+# Type item numbers to toggle, Enter to run.
 # Every task is downloaded fresh from the repo (cache-busted), checked for syntax, then run
 # one at a time with a timeout - a hung installer is killed and the menu moves on.
 
@@ -44,9 +44,9 @@ function New-Item2 { param($Name, $Script, $Timeout, $On = $true, $Launch = $nul
     [pscustomobject]@{ Name = $Name; Script = $Script; Timeout = $Timeout; Selected = $On; Result = $(if ($On) { 'Ready' } else { 'Optional' }); Launch = $Launch; Ok = $false }
 }
 
-# Order matters: agent first (machine shows up in N-sight), removals before installs, tweaks/pins last.
+# Order matters: agent first (machine shows up in N-central), removals before installs, tweaks/pins last.
 $Items = @(
-    (New-Item2 'N-sight agent'             'tasks/Install_NSight_Agent.ps1'              900)
+    (New-Item2 'N-central agent'           'tasks/Install_NCentral_Agent.ps1'            900)
     (New-Item2 'Remove McAfee'             'tasks/Remove_McAfee.ps1'                     600)
     (New-Item2 'Remove consumer bloat'     'tasks/Remove_Windows_Consumer_Bloat.ps1'     600)
     (New-Item2 'Remove OneDrive'           'tasks/Remove_OneDrive.ps1'                   180)

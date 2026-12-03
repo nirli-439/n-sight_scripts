@@ -73,7 +73,7 @@ irm https://raw.githubusercontent.com/nirli-439/n-sight_scripts/main/windows/too
 ```
 
 Plain numbered menu (works in every console): type numbers to toggle (`13 18`, `2-4`),
-`a` all, `n` none, **Enter** runs, `q` quits. Order: N-sight agent, remove McAfee,
+`a` all, `n` none, **Enter** runs, `q` quits. Order: N-central agent, remove McAfee,
 remove consumer bloat, remove OneDrive, Bitdefender, Chrome, Chrome default browser,
 Google Drive, Slack, Twingate, GCPW, Claude Desktop, Figma Desktop, Claude Code + AI CLIs (optional),
 speed & focus tweaks, hibernate/lid, screen lock, pin desktop apps, OpenSSH (optional).
@@ -83,9 +83,11 @@ runs, then run one at a time with a per-task timeout (a hung installer is killed
 moves on). At the end Chrome, Slack, Claude and Figma are opened as the signed-in user (not as
 admin) and one summary popup is shown. Logs: `C:\logs\<yyyyMMdd>\`.
 
-- `windows/tasks/Install_NSight_Agent.ps1` - newest `*AGENT*.exe/.msi/.zip` in any
-  `C:\Users\*\Downloads` (or `-Path`, `NSIGHT_AGENT_PATH`, `NSIGHT_AGENT_URL`); EXE `/S`,
-  MSI `/qn`; verifies the `Advanced Monitoring Agent` service.
+- `windows/tasks/Install_NCentral_Agent.ps1` (menu item 1 since 2026-12-03, replaced N-sight) -
+  downloads `WindowsAgentSetup.exe` from `ncod151.n-able.com`, installs only with a valid
+  Authenticode signature from N-able Technologies, customer 1863, waits for `Windows Agent Service`.
+  Registration token baked in like the Mac/Linux tasks (**expires 2026-12-21**). The old
+  `Install_NSight_Agent.ps1` stays in the repo for manual use.
 - `windows/tasks/Optimize_Windows_AI_Workstation.ps1` (+ `Check_Windows_Optimized.ps1`) -
   winutil-style safe tweaks for a Claude/Chrome laptop: restore point first; telemetry,
   ads, suggestions, widgets, Copilot, Recall, Bing-in-Start, Game DVR off; best-performance
