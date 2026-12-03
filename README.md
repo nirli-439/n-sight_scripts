@@ -124,11 +124,16 @@ downloads the whole repo as one tarball from codeload (no raw-CDN lag, never a m
 and new scripts; per-file raw download is the fallback). The file is one function called
 on its last line, so a cut-off download never runs half a script.
 
-N-sight agent: downloaded automatically from the `agents-nsight` Drive folder; a newer
-`OSX_AGENT_*_RW.ZIP` in `~/Downloads` (any letter case, or the folder Safari unzips) wins.
+**N-central agent** (replaced the N-sight agent on Macs, 2026-12-03): `macos/tasks/Install_NCentral_Agent_mac.sh`
+downloads the package from `ncod151.n-able.com` (N-able's public copy as backup), installs only if it
+is signed by N-able (`YT3GCGK3Z7`), registers to customer 1863 and waits for `com.n-central.agent`.
+No question, no ZIP. Registration token is baked in like the Linux task - **expires 2026-12-21**:
+renew in N-central > Administration > Defaults > Agent and Probe Settings, replace
+`REGISTRATION_TOKEN`, push. Migrating an N-sight Mac: run "N-central agent", check the Mac shows up
+in N-central, then "Remove old N-sight agent".
 
 The menu (Up/Down + Space, 1-9, `t` type numbers like `14 21` or `2-5`, `a` all, `n` none,
-Enter runs, `q` quits) asks **every question up front** - asset key, agent ZIP, `ADMIN`,
+Enter runs, `q` quits) asks **every question up front** - asset key, `ADMIN`,
 `REMOVE` - then one sudo password (kept alive) and the rest runs unattended: every task is
 staged and syntax-checked first, runs one at a time with a **timeout** (a hung installer is
 killed and the queue moves on), the Mac is kept awake (`caffeinate`), all output goes to
@@ -140,7 +145,7 @@ Order (same rules as the Windows USB: name before agent, Bitdefender after agent
 |---|---|---|---|
 | 1 | Create admin mac | on | interactive; predictable date password + passwordless sudo, needs `ADMIN` |
 | 2 | Computer name (IA-xxx) | on | automatic from `macos/assets/mac-asset-map.tsv` (hashed serials, no plain serials); asks only if the serial is not in it |
-| 3 | N-sight agent | on | newest `OSX_AGENT*RW*.ZIP` in Downloads |
+| 3 | N-central agent | on | downloaded from our N-central server, N-able signature checked |
 | 4 | Bitdefender | on | after the agent |
 | 5-8 | Chrome, Chrome default browser, Google Drive, Slack | on | default browser: macOS asks the user to click "Use Google Chrome" |
 | 9-10 | Twingate, Homebrew | on | Twingate = pinned, hash-checked vendor pkg |
@@ -151,7 +156,7 @@ Order (same rules as the Windows USB: name before agent, Bitdefender after agent
 | 20 | Power on charger | on | `Remediate_Power_mac.sh`: on AC never system-sleep, display 15 min, wake for network |
 | 21 | Screen lock 15 min | on | existing `Remediate_ScreenLock_Timeout_mac.sh` |
 | 22 | Pin apps to Dock | off | as the user (never root), plist backed up, existing pins kept |
-| 23 | Remove N-sight agent | off | never in "all", needs `REMOVE`, keeps Take Control |
+| 23 | Remove old N-sight agent | off | never in "all", needs `REMOVE`, keeps Take Control; after N-central is in |
 
 At the end: successfully installed GUI apps are opened as the technician, then **final
 checks** (IA name, agent running, Bitdefender running, FileVault, selected apps present)
@@ -224,8 +229,7 @@ arrived, and Activation Lock status.
   onboarding runs `sudo profiles renew -type enrollment` before the queue; the user approves
   "Device Enrollment" in System Settings > General > Device Management. If the Mac is not
   assigned in ABM it says so and continues.
-- N-sight agent ZIP: Drive folder `agents-nsight` (link-shared). The menu downloads it when no
-  `OSX_AGENT*` file is in Downloads. Update it with Drive > Manage versions (keeps the file ID).
+- N-central agent token (Mac + Linux tasks) expires **2026-12-21** - renew and push before then.
 
 **New Mac added in Jira Assets?** Refresh the map, otherwise onboarding asks for the IA key:
 export the Apple laptops (not Disposed) to the local-only `~/Downloads/mac-onboarding/asset-map.csv`

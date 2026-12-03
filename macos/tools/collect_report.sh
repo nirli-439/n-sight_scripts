@@ -75,19 +75,19 @@ run 04-extensions.txt 'kernel extensions (3rd party)' sh -c 'kmutil showloaded -
 
 echo '  security apps (signatures, services)'
 local f=05-vendors.txt p
-run $f 'vendor daemons' sh -c "launchctl print system 2>/dev/null | grep -iE 'bitdefender|bdl|epsecurity|rmm|n-able|nable|msp|anywhere|takecontrol|twingate'"
-run $f 'vendor processes' sh -c "ps axo user,pid,etime,command | grep -iE 'bitdefender|bdl|epsecurity|rmm|n-able|msp|anywhere|takecontrol|twingate' | grep -v grep"
+run $f 'vendor daemons' sh -c "launchctl print system 2>/dev/null | grep -iE 'bitdefender|bdl|epsecurity|rmm|nagent|n-central|n-able|nable|msp|anywhere|takecontrol|twingate'"
+run $f 'vendor processes' sh -c "ps axo user,pid,etime,command | grep -iE 'bitdefender|bdl|epsecurity|rmm|nagent|n-central|n-able|msp|anywhere|takecontrol|twingate' | grep -v grep"
 run $f 'vendor launchd plists' sh -c "ls -l /Library/LaunchDaemons /Library/LaunchAgents | grep -iE 'bitdefender|bd|epsecurity|rmm|n-able|msp|anywhere|takecontrol|twingate'"
 run $f 'installed apps' ls /Applications /Applications/Utilities
-run $f 'vendor folders' sh -c 'ls -la /Library/Bitdefender /Library/Bitdefender/AVP /usr/local/rmmagent /Library/MSP* "/Library/Application Support/MSP"* "/Library/Application Support/BitDefender" 2>&1'
+run $f 'vendor folders' sh -c 'ls -la "/Library/N-central Agent" /Library/Bitdefender /Library/Bitdefender/AVP /usr/local/rmmagent /Library/MSP* "/Library/Application Support/MSP"* "/Library/Application Support/BitDefender" 2>&1'
 while IFS= read -r p; do
     [[ -e "$p" ]] || continue
     run $f "signature: $p" sh -c 'codesign -dv --verbose=2 "$1" 2>&1 | grep -E "^(Identifier|TeamIdentifier|Authority|Timestamp|Format)="; codesign -d -r- "$1" 2>&1 | grep designated; spctl -a -vv "$1" 2>&1 | head -3' _ "$p"
 done < <( { ls -d /Applications/*.app 2>/dev/null | grep -iE 'bitdefender|endpoint|msp|anywhere|take ?control|twingate|n-able|nsight'
             ls -d /Library/SystemExtensions/*/*.systemextension 2>/dev/null
-            find /Library/Bitdefender /usr/local/rmmagent /Library/MSP\ Anywhere* /Library/Application\ Support/MSP\ Anywhere* \
+            find /Library/Bitdefender "/Library/N-central Agent" /usr/local/rmmagent /Library/MSP\ Anywhere* /Library/Application\ Support/MSP\ Anywhere* \
                  -maxdepth 5 \( -name '*.app' -type d \) 2>/dev/null
-            find /usr/local/rmmagent /Library/Bitdefender/AVP -maxdepth 1 -type f -perm -u+x 2>/dev/null; } | sort -u )
+            find "/Library/N-central Agent" /usr/local/rmmagent /Library/Bitdefender/AVP -maxdepth 1 -type f -perm -u+x 2>/dev/null; } | sort -u )
 
 echo '  PPPC builder (dry run into the report)'
 local builder
@@ -98,7 +98,10 @@ rm -f "$builder"
 
 echo '  recent privacy / extension prompts (last 2 h)'
 run_max 90 07-recent-prompts.txt 'TCC + sysextd + nesessionmanager (vendors only)' sh -c \
-  "log show --last 2h --style compact --predicate 'subsystem == \"com.apple.TCC\" OR process == \"sysextd\" OR process == \"nesessionmanager\"' 2>/dev/null | grep -iE 'bitdefender|bdl|epsecurity|rmm|n-able|msp|anywhere|takecontrol|twingate|GUNFMW623Y|6GX8KVTR9H' | tail -400"
+  "log show --last 2h --style compact --predicate 'subsystem == \"com.apple.TCC\" OR process == \"sysextd\" OR process == \"nesessionmanager\"' 2>/dev/null | grep -iE 'bitdefender|bdl|epsecurity|rmm|nagent|n-central|n-able|msp|anywhere|takecontrol|twingate|GUNFMW623Y|YT3GCGK3Z7|6GX8KVTR9H' | tail -400"
+
+run 05-vendors.txt 'N-central install log (tail)' sh -c 'tail -80 "/Library/Logs/N-central Agent/nagent.install.log" 2>&1'
+run 05-vendors.txt 'N-central launchd' S launchctl print system/com.n-central.agent
 
 echo '  onboarding logs'
 mkdir -p "$dir/onboarding-logs"

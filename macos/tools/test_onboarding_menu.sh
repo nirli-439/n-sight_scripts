@@ -8,7 +8,7 @@ source ./Onboarding_Menu_mac.sh
 n=${#NAMES[@]}
 [[ $n == 23 && ${#PATHS[@]} == $n && ${#SELECTED[@]} == $n && ${#TIMEOUTS[@]} == $n && ${#APPS[@]} == $n && ${#RESULTS[@]} == $n ]] \
     || { echo 'FAIL: item arrays out of sync'; exit 1; }
-[[ "${NAMES[$I_NAME]}" == 'Computer name (IA-xxx)' && "${NAMES[$I_AGENT]}" == 'N-sight agent' && "${NAMES[$I_REMOVE]}" == 'Remove N-sight agent' ]]
+[[ "${NAMES[$I_NAME]}" == 'Computer name (IA-xxx)' && "${NAMES[$I_AGENT]}" == 'N-central agent' && "${NAMES[$I_REMOVE]}" == 'Remove old N-sight agent' ]]
 [[ $I_NAME -lt $I_AGENT && $I_AGENT -lt 3 && "${NAMES[3]}" == Bitdefender ]] || { echo 'FAIL: name -> agent -> Bitdefender order'; exit 1; }
 [[ "${SELECTED[*]}" == '1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 0 0' ]] || { echo 'FAIL: default selections'; exit 1; }
 for p in "${PATHS[@]}"; do [[ -z "$p" || -f "../$p" ]] || { echo "FAIL: missing $p"; exit 1; }; done
@@ -37,23 +37,19 @@ run_selected && { echo 'FAIL: failure not propagated'; exit 1; }
     SELECTED=(1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1)
     HOME=$(mktemp -d); mkdir -p "$HOME/Downloads"
     confirm_remove() { return 1; }
-    download_agent_pkg() { return 1; }   # never download the real agent in tests
     lookup_asset_key() { :; }            # serial not in the map -> prompt path
     scutil() { echo OLD-NAME; }
     serial_number() { echo C02TEST; }
     printf 'ia 12\nno\ns\n' | {
         NEW_NAME='' ; collect_inputs
         [[ ${SELECTED[1]} == 0 && ${RESULTS[1]} == 'Skipped - invalid asset key' ]] || { echo "FAIL: invalid key ${RESULTS[1]}"; exit 1; }
-        [[ ${SELECTED[2]} == 0 && ${RESULTS[2]} == 'Skipped - no agent package' ]] || { echo 'FAIL: agent skip'; exit 1; }
+        [[ ${SELECTED[2]} == 1 ]] || { echo 'FAIL: N-central agent needs no question'; exit 1; }
         [[ ${SELECTED[0]} == 0 && ${SELECTED[22]} == 0 && ${RESULTS[22]} == Cancelled ]] || { echo 'FAIL: guards'; exit 1; }
     }
     SELECTED[1]=1; NEW_NAME=''
     printf 'ia-123\n' | { collect_inputs; [[ $NEW_NAME == IA-123 && ${SELECTED[1]} == 1 ]] || { echo 'FAIL: valid key'; exit 1; }; }
     scutil() { echo IA-77; }
     printf '\n' | { NEW_NAME=''; collect_inputs; [[ $NEW_NAME == IA-77 ]] || { echo 'FAIL: keep IA name'; exit 1; }; }
-    touch "$HOME/Downloads/OSX_AGENT_TEST_RW.ZIP"; SELECTED[2]=1; NEW_NAME=IA-1
-    collect_inputs </dev/null
-    [[ $AGENT_PKG == "$HOME/Downloads/OSX_AGENT_TEST_RW.ZIP" ]] || { echo 'FAIL: agent package'; exit 1; }
     rm -rf "$HOME"
 )
 
@@ -66,7 +62,7 @@ run_selected && { echo 'FAIL: failure not propagated'; exit 1; }
     sudo() { return 0; };    run_task 3;           [[ ${RESULTS[3]} == Done ]]
     sudo() { [[ "$*" == "/bin/bash $WORK/task-22.sh --no-popup" ]]; }; run_task 22; [[ ${RESULTS[22]} == Done ]]
     NEW_NAME=IA-9; sudo() { [[ "$*" == "/bin/bash $WORK/task-1.sh IA-9" ]]; }; run_task 1; [[ ${RESULTS[1]} == Done ]]
-    AGENT_PKG=/x/OSX_AGENT_RW.ZIP; sudo() { [[ "$*" == "/bin/bash $WORK/task-2.sh /x/OSX_AGENT_RW.ZIP" ]]; }; run_task 2; [[ ${RESULTS[2]} == Done ]]
+    sudo() { [[ "$*" == "/bin/bash $WORK/task-2.sh" ]]; }; run_task 2; [[ ${RESULTS[2]} == Done ]]
     # A hung task is killed after its timeout and the result says so.
     TIMEOUTS[3]=1; sudo() { sleep 30; }
     start=$(date +%s); run_task 3 && exit 1; [[ $(( $(date +%s) - start )) -lt 10 && ${RESULTS[3]} == 'Timed out after 1s' ]] || { echo 'FAIL: timeout'; exit 1; }

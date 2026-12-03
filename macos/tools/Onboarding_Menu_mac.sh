@@ -10,7 +10,7 @@
 #
 # Options: --auto (no menu, run the default selection)  --name IA-123
 #
-# Flow: choose -> ALL questions asked up front (computer name, agent ZIP, ADMIN,
+# Flow: choose -> ALL questions asked up front (computer name, ADMIN,
 # REMOVE) -> one sudo prompt (kept alive) -> every task staged + syntax-checked ->
 # tasks run one at a time with a timeout, Mac kept awake -> apps opened as the
 # technician -> final checks + one summary dialog. Log: ~/Library/Logs/Helfy/.
@@ -18,10 +18,10 @@ set -o pipefail
 BASE_URL="${NSIGHT_SCRIPTS_REPO_BASE:-https://raw.githubusercontent.com/nirli-439/n-sight_scripts/main}"
 BASE_URL="${BASE_URL%/}"
 
-# Order follows the Windows USB rules: computer name BEFORE the agent (N-sight
+# Order follows the Windows USB rules: computer name BEFORE the agent (N-central
 # registers the name), Bitdefender AFTER the agent, tweaks last, removal never by default.
-NAMES=('Create admin mac' 'Computer name (IA-xxx)' 'N-sight agent' 'Bitdefender' 'Google Chrome' 'Chrome default browser' 'Google Drive' 'Slack' 'Twingate' 'Homebrew' 'Claude Desktop' 'ChatGPT Desktop' 'Gemini Desktop' 'Figma Desktop' 'Claude Code (CLI)' 'Git setup' '1Password' 'NirTab' 'Mac settings' 'Power on charger' 'Screen lock 15 min' 'Pin apps to Dock' 'Remove N-sight agent')
-PATHS=('tools/Create_Admin_User_mac.sh' 'tasks/Rename_Hostname_mac.sh' 'tasks/Install_NSight_Agent_mac.sh' 'tasks/Install_BitdefenderAgent_mac.sh' 'tasks/Install_Chrome_mac.sh' '' 'tasks/Install_GoogleDrive_mac.sh' 'tasks/Install_Slack_mac.sh' '' '' '' '' '' '' '' '' '' 'tasks/Install_NirTab_mac.sh' 'tasks/Configure_Mac_Defaults_mac.sh' 'tasks/Remediate_Power_mac.sh' 'tasks/Remediate_ScreenLock_Timeout_mac.sh' '' 'tasks/Remove_NSight_Agent_mac.sh')
+NAMES=('Create admin mac' 'Computer name (IA-xxx)' 'N-central agent' 'Bitdefender' 'Google Chrome' 'Chrome default browser' 'Google Drive' 'Slack' 'Twingate' 'Homebrew' 'Claude Desktop' 'ChatGPT Desktop' 'Gemini Desktop' 'Figma Desktop' 'Claude Code (CLI)' 'Git setup' '1Password' 'NirTab' 'Mac settings' 'Power on charger' 'Screen lock 15 min' 'Pin apps to Dock' 'Remove old N-sight agent')
+PATHS=('tools/Create_Admin_User_mac.sh' 'tasks/Rename_Hostname_mac.sh' 'tasks/Install_NCentral_Agent_mac.sh' 'tasks/Install_BitdefenderAgent_mac.sh' 'tasks/Install_Chrome_mac.sh' '' 'tasks/Install_GoogleDrive_mac.sh' 'tasks/Install_Slack_mac.sh' '' '' '' '' '' '' '' '' '' 'tasks/Install_NirTab_mac.sh' 'tasks/Configure_Mac_Defaults_mac.sh' 'tasks/Remediate_Power_mac.sh' 'tasks/Remediate_ScreenLock_Timeout_mac.sh' '' 'tasks/Remove_NSight_Agent_mac.sh')
 SELECTED=(1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 0 0)
 # Seconds before a hung task is killed and the queue moves on (0 = interactive, no limit).
 TIMEOUTS=(0 120 900 1200 900 150 900 900 900 2400 1200 1200 1200 1200 900 900 1200 600 300 60 60 60 300)
@@ -33,7 +33,7 @@ for ((_i=0; _i<${#NAMES[@]}; _i++)); do
     if [[ ${SELECTED[$_i]} == 1 ]]; then RESULTS[$_i]='Ready'; else RESULTS[$_i]='Optional'; fi
 done
 unset _i
-NEW_NAME='' AGENT_PKG='' AUTO=0 KEEPALIVE_PID='' CAFFEINATE_PID='' CURRENT_PID=''
+NEW_NAME='' AUTO=0 KEEPALIVE_PID='' CAFFEINATE_PID='' CURRENT_PID=''
 
 launch_app() {
     [[ -d "$1" && ! -L "$1" ]] || return 1
@@ -109,7 +109,7 @@ tcc_allowed() {   # tcc_allowed kTCCServiceX REGEX [mdm]
 
 RC_RE='msp ?anywhere|mspa|takecontrol|take ?control|swi|n-able|nable|beanywhere'
 BD_RE='bitdefender'
-AGENT_RE='rmmagent|n-able|nable'
+AGENT_RE='n-central|nagent|n-able|nable'
 remote_app_installed() {
     ls -d /Applications/*.app /Library/MSP\ Anywhere* /Library/Application\ Support/MSP\ Anywhere* 2>/dev/null \
         | grep -Eiq 'msp anywhere|take ?control'
@@ -135,9 +135,9 @@ request_permissions() {
         ask_allow 'Bitdefender: Full Disk Access' 'Turn ON every Bitdefender entry in Full Disk Access.' Privacy_AllFiles bd_fda \
             && r=OK || r='NOT allowed'; PERMS_SUMMARY+="Bitdefender Full Disk Access: $r"$'\n'
     fi
-    if [[ -d /usr/local/rmmagent ]] && ! agent_fda; then
-        ask_allow 'N-sight agent: Full Disk Access' 'Turn ON the N-sight / rmmagent entries in Full Disk Access.' Privacy_AllFiles agent_fda \
-            && r=OK || r='NOT allowed'; PERMS_SUMMARY+="N-sight Full Disk Access: $r"$'\n'
+    if [[ -d '/Library/N-central Agent' ]] && ! agent_fda; then
+        ask_allow 'N-central agent: Full Disk Access' 'Turn ON the N-central Agent entries in Full Disk Access.' Privacy_AllFiles agent_fda \
+            && r=OK || r='NOT allowed'; PERMS_SUMMARY+="N-central Full Disk Access: $r"$'\n'
     fi
     if remote_app_installed; then
         if ! rc_access; then
@@ -155,7 +155,7 @@ request_permissions() {
 
 confirm_remove() {
     local answer
-    printf '\nWARNING: Removing N-sight disconnects monitoring. Take Control is preserved.\nType REMOVE to confirm: '
+    printf '\nWARNING: removes the OLD N-sight agent (keep it until N-central shows this Mac). Take Control is preserved.\nType REMOVE to confirm: '
     IFS= read -r answer || return 1
     [[ "$answer" == REMOVE ]]
 }
@@ -358,7 +358,7 @@ run_task() {
     case "$index" in
         "$I_ADMIN") sudo /bin/bash "$task"; rc=$? ;;   # interactive: prompts stay in Terminal, not logged
         "$I_NAME")  run_timed "$t" sudo /bin/bash "$task" "$NEW_NAME"; rc=$? ;;
-        "$I_AGENT") echo "Using package: $AGENT_PKG"; run_timed "$t" sudo /bin/bash "$task" "$AGENT_PKG"; rc=$? ;;
+        "$I_AGENT") run_timed "$t" sudo /bin/bash "$task"; rc=$? ;;
         5)  run_timed "$t" set_chrome_default; rc=$? ;;
         8)  run_timed "$t" install_twingate; rc=$? ;;
         9)  run_timed "$t" install_homebrew; rc=$? ;;
@@ -390,7 +390,8 @@ final_checks() {
     local name ok=1 i
     name=$(scutil --get ComputerName 2>/dev/null)
     if [[ "$name" =~ ^IA-[0-9]+$ ]]; then echo "OK   Computer name $name"; else echo "--   Computer name '$name' is not an IA-xxx asset key"; ok=0; fi
-    if pgrep -x rmmagentd >/dev/null 2>&1; then echo 'OK   N-sight agent running'; else echo '--   N-sight agent not running'; ok=0; fi
+    if pgrep -x nagent >/dev/null 2>&1; then echo 'OK   N-central agent running'; else echo '--   N-central agent not running'; ok=0; fi
+    if pgrep -x rmmagentd >/dev/null 2>&1; then echo '--   old N-sight agent still installed (menu: Remove old N-sight agent)'; fi
     if pgrep -qf BDLDaemon 2>/dev/null; then echo 'OK   Bitdefender running'; else echo '--   Bitdefender not running'; ok=0; fi
     # Encryption is owned by Bitdefender GravityZone (it turns FileVault on and escrows the key).
     if fdesetup status 2>/dev/null | grep -q 'On'; then echo 'OK   FileVault on (GravityZone)'; else echo '--   FileVault off (GravityZone encryption policy)'; fi
@@ -465,43 +466,6 @@ serial_number() {
     ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | awk -F'"' '/IOPlatformSerialNumber/{print $4; exit}'
 }
 
-# Newest N-sight Mac agent in ~/Downloads: .ZIP/.zip/.pkg in any letter case, or the
-# folder Safari makes when it auto-unzips (zipped back so the installer gets a file).
-find_agent_pkg() {
-    local f
-    f=$(ls -td "$HOME"/Downloads/[Oo][Ss][Xx]_[Aa][Gg][Ee][Nn][Tt]* 2>/dev/null | head -1 || true)
-    [[ -n "$f" ]] || return 0
-    if [[ -d "$f" ]]; then
-        [[ -n "$(find "$f" -maxdepth 3 -name '*.pkg' 2>/dev/null | head -1)" ]] || return 0
-        /usr/bin/ditto -c -k --keepParent "$f" "$f.ZIP" 2>/dev/null || return 0
-        f="$f.ZIP"
-    fi
-    printf '%s\n' "$f"
-}
-
-# Company Mac agent (site ISRAEL HELFY OFFICE) in Drive folder "agents-nsight", shared by link.
-# To update: in Drive, right-click the ZIP > File information > Manage versions > upload the new
-# ZIP (keeps this ID). Override per run: NSIGHT_AGENT_URL=<url>.
-AGENT_URL="${NSIGHT_AGENT_URL:-https://drive.usercontent.google.com/download?id=1OhjyAdqQUM4DxE8g-pXkhTxoJGmcYUWL&export=download&confirm=t}"
-
-download_agent_pkg() {
-    # Saved to ~/Library/Caches/Helfy, NOT ~/Downloads: macOS blocks Terminal from Downloads until
-    # someone clicks "Allow" (privacy), which made the agent look missing after a good download.
-    local dir="$HOME/Library/Caches/Helfy" dest tmp err
-    dest="$dir/OSX_AGENT_HELFY_RW.ZIP"; tmp="$dest.part"
-    mkdir -p "$dir" || { echo "Cannot create $dir" >&2; return 1; }
-    echo 'Downloading the N-sight Mac agent from Google Drive (~80 MB)...' >&2
-    if ! err=$(curl -fsSL "${CURL_RETRY[@]}" --connect-timeout 30 --max-time 900 -o "$tmp" "$AGENT_URL" 2>&1); then
-        rm -f "$tmp"; echo "Agent download failed: ${err:-curl error}" >&2; return 1
-    fi
-    # Must be a real agent package, not a Drive HTML error/consent page.
-    if /usr/bin/unzip -l "$tmp" 2>/dev/null | grep -qi 'install\.pkg'; then
-        mv -f "$tmp" "$dest" && printf '%s\n' "$dest"
-    else
-        rm -f "$tmp"; echo 'Download is not an N-sight agent ZIP (Drive link changed or not shared?).' >&2; return 1
-    fi
-}
-
 # IA key for this Mac from macos/assets/mac-asset-map.tsv (sha256 of 'helfy-mac:'+serial, so
 # the public file holds no serials). Latest map from GitHub first (a Mac added to Jira after the
 # run started still resolves), then the onboard.sh snapshot.
@@ -525,7 +489,7 @@ collect_inputs() {
             [[ -z "$NEW_NAME" ]] || printf '\nJira Assets: this Mac (serial %s) is %s\n' "$(serial_number)" "$NEW_NAME"
         fi
         if [[ -z "$NEW_NAME" ]]; then
-            printf '\nComputer name = Jira Assets key (N-sight syncs on it). This serial is not in the asset map yet.\n'
+            printf '\nComputer name = Jira Assets key (N-central names the device from it). This serial is not in the asset map yet.\n'
             printf 'Serial: %s   Current name: %s\n' "$(serial_number)" "$current"
             if [[ "$current" =~ ^IA-[0-9]+$ ]]; then
                 read -r -p "Asset key [Enter = keep $current]: " answer || answer=''
@@ -541,23 +505,6 @@ collect_inputs() {
             echo "'$NEW_NAME' is not IA-<number> - computer name skipped."
             SELECTED[$I_NAME]=0; RESULTS[$I_NAME]='Skipped - invalid asset key'
         fi
-    fi
-    if [[ ${SELECTED[$I_AGENT]} == 1 ]]; then
-        while true; do
-            # Dashboard links expire; use the newest RW package the technician downloaded.
-            # Company package from Drive first (always the current one); retried on every Enter.
-            AGENT_PKG=$(download_agent_pkg | tail -1 || true)
-            [[ "$AGENT_PKG" != */OSX_AGENT_HELFY_RW.ZIP ]] || { echo "Agent package: $AGENT_PKG"; break; }
-            AGENT_PKG=$(find_agent_pkg)
-            [[ -z "$AGENT_PKG" ]] || { echo "Agent package: $AGENT_PKG"; break; }
-            printf '\nNo N-sight agent: the Drive download failed (see above) and no OSX_AGENT_*.ZIP in ~/Downloads.\n'
-            printf 'Check the internet, or save the agent from the N-sight dashboard to Downloads (if macOS asks\n'
-            printf 'whether Terminal may access Downloads, click Allow). Enter = try again, s = skip agent: '
-            IFS= read -r answer || answer=s   # no terminal input: skip, never loop forever
-            if [[ "$answer" == s || "$answer" == S ]]; then
-                SELECTED[$I_AGENT]=0; RESULTS[$I_AGENT]='Skipped - no agent package'; break
-            fi
-        done
     fi
     if [[ ${SELECTED[$I_ADMIN]} == 1 ]]; then
         printf '\nCreate admin uses a predictable date password and grants passwordless sudo.\n'

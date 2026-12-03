@@ -1,5 +1,5 @@
 #!/bin/bash
-# build_helfy_pppc.sh - build the MDM profile that pre-approves Bitdefender + N-sight / MSP Anywhere /
+# build_helfy_pppc.sh - build the MDM profile that pre-approves Bitdefender + N-central agent / MSP Anywhere /
 # Take Control on macOS (no "Allow" clicks in System Settings).
 #
 # Run ONCE on a Mac where those are already installed and working (e.g. a freshly onboarded one):
@@ -28,8 +28,8 @@ dr_of() { codesign -d -r- "$1" 2>&1 | sed -n 's/^designated => //p' | head -1; }
 bid_of() { /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null; }
 is_macho() { file -b "$1" 2>/dev/null | grep -q 'Mach-O'; }
 
-# N-able (N-sight agent) team from the installed agent itself.
-for b in /usr/local/rmmagent/rmmagentd /usr/local/bin/rmmagentd; do
+# N-able team (N-central agent, or the old N-sight agent) from the installed agent itself.
+for b in '/Library/N-central Agent/nagent' /usr/local/rmmagent/rmmagentd /usr/local/bin/rmmagentd; do
     [[ -x "$b" ]] && { t=$(team_of "$b"); [[ -n "$t" ]] && TEAMS="$TEAMS $t"; break; }
 done
 wanted_team() { local t; for t in $TEAMS; do [[ "$1" == "$t" ]] && return 0; done; return 1; }
@@ -46,19 +46,19 @@ add_id() {   # add_id TYPE IDENTIFIER PATH
     echo "  + $2  ($team)" >&2
 }
 
-echo 'Scanning installed Bitdefender / N-sight / MSP Anywhere / Take Control...' >&2
+echo 'Scanning installed Bitdefender / N-central / MSP Anywhere / Take Control...' >&2
 # App bundles.
 while IFS= read -r app; do
     b=$(bid_of "$app"); [[ -n "$b" ]] && add_id bundleID "$b" "$app"
 done < <( { ls -d /Applications/*.app /Applications/Utilities/*.app 2>/dev/null
-            find /Library/Bitdefender /Library/Application\ Support/BitDefender /usr/local/rmmagent \
+            find /Library/Bitdefender /Library/Application\ Support/BitDefender /usr/local/rmmagent /Library/N-central\ Agent \
                  /Library/MSP\ Anywhere* /Library/Application\ Support/MSP\ Anywhere* \
                  -maxdepth 5 -name '*.app' -type d 2>/dev/null
             ${HELFY_PPPC_EXTRA_APPS:+printf '%s\n' "${HELFY_PPPC_EXTRA_APPS//:/$'\n'}"}; } | sort -u )
 # Command-line daemons/tools (identified by path).
 while IFS= read -r bin; do
     is_macho "$bin" && add_id path "$bin" "$bin"
-done < <(find /usr/local/rmmagent /Library/Bitdefender/AVP /Library/Bitdefender/AVP/*/ \
+done < <(find /Library/N-central\ Agent /usr/local/rmmagent /Library/Bitdefender/AVP /Library/Bitdefender/AVP/*/ \
               -maxdepth 1 -type f -perm -u+x 2>/dev/null | sort -u)
 # System extensions (endpoint security / network) need Full Disk Access too.
 FILTERS=()  # "app_bundle|provider_bundle|requirement|kind"
@@ -80,7 +80,7 @@ for ext in /Library/SystemExtensions/*/*.systemextension; do
     [[ "$classes" == *packet-tunnel* ]] && VPNS+=("$cb|$eb|$(dr_of "$ext")")
 done
 
-[[ ${#IDS[@]} -gt 0 || ${#VPNS[@]} -gt 0 || ${#FILTERS[@]} -gt 0 ]] || { echo 'Nothing found - run this on a Mac where Bitdefender and the N-sight agent are installed.' >&2; exit 1; }
+[[ ${#IDS[@]} -gt 0 || ${#VPNS[@]} -gt 0 || ${#FILTERS[@]} -gt 0 ]] || { echo 'Nothing found - run this on a Mac where Bitdefender and the N-central agent are installed.' >&2; exit 1; }
 
 entry() {  # entry TYPE ID REQ ALLOWKEY
     local allow
@@ -104,7 +104,7 @@ cat <<EOF
 <key>PayloadType</key><string>Configuration</string><key>PayloadVersion</key><integer>1</integer>
 <key>PayloadIdentifier</key><string>$PREFIX</string><key>PayloadUUID</key><string>$(uuid_of $PREFIX)</string>
 <key>PayloadDisplayName</key><string>Helfy - Security apps privacy</string>
-<key>PayloadDescription</key><string>Pre-approves Bitdefender and N-sight / MSP Anywhere / Take Control (Full Disk Access, Accessibility, network filter).</string>
+<key>PayloadDescription</key><string>Pre-approves Bitdefender and N-central agent / MSP Anywhere / Take Control (Full Disk Access, Accessibility, network filter).</string>
 <key>PayloadOrganization</key><string>Helfy</string><key>PayloadScope</key><string>System</string>
 <key>PayloadRemovalDisallowed</key><true/>
 <key>PayloadContent</key><array>
