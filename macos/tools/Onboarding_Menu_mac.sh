@@ -20,14 +20,15 @@ BASE_URL="${BASE_URL%/}"
 
 # Order follows the Windows USB rules: computer name BEFORE the agent (N-central
 # registers the name), Bitdefender AFTER the agent, tweaks last, removal never by default.
-NAMES=('Create admin mac' 'Computer name (IA-xxx)' 'N-central agent' 'Bitdefender' 'Google Chrome' 'Chrome default browser' 'Google Drive' 'Slack' 'Twingate' 'Homebrew' 'Claude Desktop' 'ChatGPT Desktop' 'Gemini Desktop' 'Figma Desktop' 'Claude Code (CLI)' 'Git setup' '1Password' 'NirTab' 'Mac settings' 'Power on charger' 'Screen lock 15 min' 'Pin apps to Dock' 'Remove old N-sight agent')
-PATHS=('tools/Create_Admin_User_mac.sh' 'tasks/Rename_Hostname_mac.sh' 'tasks/Install_NCentral_Agent_mac.sh' 'tasks/Install_BitdefenderAgent_mac.sh' 'tasks/Install_Chrome_mac.sh' '' 'tasks/Install_GoogleDrive_mac.sh' 'tasks/Install_Slack_mac.sh' '' '' '' '' '' '' '' '' '' 'tasks/Install_NirTab_mac.sh' 'tasks/Configure_Mac_Defaults_mac.sh' 'tasks/Remediate_Power_mac.sh' 'tasks/Remediate_ScreenLock_Timeout_mac.sh' '' 'tasks/Remove_NSight_Agent_mac.sh')
-SELECTED=(1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 0 0)
+NAMES=('Create admin mac' 'Computer name (IA-xxx)' 'N-central agent' 'Bitdefender' 'Google Chrome' 'Chrome default browser' 'Google Drive' 'Slack' 'Twingate' 'Homebrew' 'Claude Desktop' 'ChatGPT Desktop' 'Gemini Desktop' 'Figma Desktop' 'Claude Code (CLI)' 'Git setup' '1Password' 'NirTab' 'Mac settings' 'Power on charger' 'Screen lock 15 min' 'Pin apps to Dock' 'Remove old N-sight agent' 'Refresh N-central + TC')
+PATHS=('tools/Create_Admin_User_mac.sh' 'tasks/Rename_Hostname_mac.sh' 'tasks/Install_NCentral_Agent_mac.sh' 'tasks/Install_BitdefenderAgent_mac.sh' 'tasks/Install_Chrome_mac.sh' '' 'tasks/Install_GoogleDrive_mac.sh' 'tasks/Install_Slack_mac.sh' '' '' '' '' '' '' '' '' '' 'tasks/Install_NirTab_mac.sh' 'tasks/Configure_Mac_Defaults_mac.sh' 'tasks/Remediate_Power_mac.sh' 'tasks/Remediate_ScreenLock_Timeout_mac.sh' '' 'tasks/Remove_NSight_Agent_mac.sh' 'tasks/Refresh_NCentral_Mac.sh')
+SELECTED=(1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 0 0 0)
 # Seconds before a hung task is killed and the queue moves on (0 = interactive, no limit).
-TIMEOUTS=(0 120 900 1200 900 150 900 900 900 2400 1200 1200 1200 1200 900 900 1200 600 300 60 60 60 300)
+TIMEOUTS=(0 120 900 1200 900 150 900 900 900 2400 1200 1200 1200 1200 900 900 1200 600 300 60 60 60 300 300)
 # GUI apps opened after the whole queue (empty = agent/CLI/settings task).
-APPS=('' '' '' '' '/Applications/Google Chrome.app' '' '/Applications/Google Drive.app' '/Applications/Slack.app' '/Applications/Twingate.app' '' '/Applications/Claude.app' '/Applications/ChatGPT.app' '/Applications/Gemini.app' '/Applications/Figma.app' '' '' '/Applications/1Password.app' '/Applications/NirTab.app' '' '' '' '' '')
-I_ADMIN=0 I_NAME=1 I_AGENT=2 I_BREW=9 I_NIRTAB=17 I_REMOVE=22
+APPS=('' '' '' '' '/Applications/Google Chrome.app' '' '/Applications/Google Drive.app' '/Applications/Slack.app' '/Applications/Twingate.app' '' '/Applications/Claude.app' '/Applications/ChatGPT.app' '/Applications/Gemini.app' '/Applications/Figma.app' '' '' '/Applications/1Password.app' '/Applications/NirTab.app' '' '' '' '' '' '')
+I_ADMIN=0 I_NAME=1 I_AGENT=2 I_BREW=9 I_NIRTAB=17 I_REMOVE=22 I_REFRESH=23
+TC_CLEAN=0   # Refresh: also wipe Take Control so N-central reinstalls it (asked up front)
 RESULTS=()
 for ((_i=0; _i<${#NAMES[@]}; _i++)); do
     if [[ ${SELECTED[$_i]} == 1 ]]; then RESULTS[$_i]='Ready'; else RESULTS[$_i]='Optional'; fi
@@ -420,6 +421,7 @@ run_task() {
         16) run_timed "$t" install_desktop 1password; rc=$? ;;
         21) run_timed "$t" pin_dock; rc=$? ;;
         "$I_REMOVE") run_timed "$t" sudo /bin/bash "$task" --no-popup; rc=$? ;;
+        "$I_REFRESH") if [[ $TC_CLEAN == 1 ]]; then run_timed "$t" sudo /bin/bash "$task" --clean-take-control; else run_timed "$t" sudo /bin/bash "$task"; fi; rc=$? ;;
         *)  run_timed "$t" sudo /bin/bash "$task"; rc=$? ;;
     esac
     # POSIX shell exit statuses wrap modulo 256: 1001 -> 233; 1002 -> 234.
@@ -627,6 +629,12 @@ collect_inputs() {
     if [[ ${SELECTED[$I_REMOVE]} == 1 ]] && ! confirm_remove; then
         SELECTED[$I_REMOVE]=0; RESULTS[$I_REMOVE]='Cancelled'
     fi
+    if [[ ${SELECTED[$I_REFRESH]:-0} == 1 ]]; then
+        printf '\nRefresh N-central restarts the agent + Take Control. If Take Control still does not start,\n'
+        printf 'wipe it so N-central reinstalls it (FIRST untick "Install Take Control" in the device'"'"'s Remote Control Settings).\n'
+        read -r -p 'Type WIPE to also wipe Take Control (Enter = restart only): ' answer || answer=''
+        if [[ "$answer" == WIPE ]]; then TC_CLEAN=1; else TC_CLEAN=0; fi
+    fi
     return 0
 }
 
@@ -710,7 +718,7 @@ menu() {
             [[ $i == "$cursor" ]] && printf '> ' || printf '  '
             printf '[%s] %2s. %-24s %s\n' "$mark" "$((i + 1))" "${NAMES[$i]}" "${RESULTS[$i]}"
         done
-        printf '\nUp/Down: move | Space or 1-9: toggle | t: type numbers | a: all (no removal) | n: none\nEnter: run selected in order | q: quit\n'
+        printf '\nUp/Down: move | Space or 1-9: toggle | t: type numbers | a: all (no removal/refresh) | n: none\nEnter: run selected in order | q: quit\n'
         IFS= read -rsn1 key || return 0
         case "$key" in
             $'\033')
@@ -722,7 +730,7 @@ menu() {
             ' ') toggle "$cursor" ;;
             [1-9]) toggle "$((key - 1))" ;;
             t|T) printf '\n'; type_numbers ;;
-            a|A) for ((i=0; i<${#NAMES[@]}; i++)); do SELECTED[$i]=1; done; SELECTED[$I_REMOVE]=0 ;;
+            a|A) for ((i=0; i<${#NAMES[@]}; i++)); do SELECTED[$i]=1; done; SELECTED[$I_REMOVE]=0; SELECTED[$I_REFRESH]=0 ;;
             n|N) for ((i=0; i<${#NAMES[@]}; i++)); do SELECTED[$i]=0; done ;;
             ''|r|R)
                 run_queue

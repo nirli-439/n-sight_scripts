@@ -6,11 +6,11 @@ cd "$(dirname "$0")"
 export HELFY_NO_PERMS=1 HELFY_QUIET=1 HELFY_RETRY_WAIT=0 HELFY_NC_WAIT=0   # no dialogs, banners, sounds or waits in tests
 source ./Onboarding_Menu_mac.sh
 n=${#NAMES[@]}
-[[ $n == 23 && ${#PATHS[@]} == $n && ${#SELECTED[@]} == $n && ${#TIMEOUTS[@]} == $n && ${#APPS[@]} == $n && ${#RESULTS[@]} == $n ]] \
+[[ $n == 24 && ${#PATHS[@]} == $n && ${#SELECTED[@]} == $n && ${#TIMEOUTS[@]} == $n && ${#APPS[@]} == $n && ${#RESULTS[@]} == $n ]] \
     || { echo 'FAIL: item arrays out of sync'; exit 1; }
 [[ "${NAMES[$I_NAME]}" == 'Computer name (IA-xxx)' && "${NAMES[$I_AGENT]}" == 'N-central agent' && "${NAMES[$I_REMOVE]}" == 'Remove old N-sight agent' ]]
 [[ $I_NAME -lt $I_AGENT && $I_AGENT -lt 3 && "${NAMES[3]}" == Bitdefender ]] || { echo 'FAIL: name -> agent -> Bitdefender order'; exit 1; }
-[[ "${SELECTED[*]}" == '1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 0 0' ]] || { echo 'FAIL: default selections'; exit 1; }
+[[ "${SELECTED[*]}" == '1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 0 0 0' ]] || { echo 'FAIL: default selections'; exit 1; }
 for p in "${PATHS[@]}"; do [[ -z "$p" || -f "../$p" ]] || { echo "FAIL: missing $p"; exit 1; }; done
 toggle 22; [[ ${SELECTED[22]} == 1 ]]; toggle 22
 final_checks() { echo 'OK   stub'; }
@@ -64,6 +64,8 @@ echo 'PASS failed step retried once, then reported'
     sudo() { [[ "$*" == "/bin/bash $WORK/task-22.sh --no-popup" ]]; }; run_task 22; [[ ${RESULTS[22]} == Done ]]
     NEW_NAME=IA-9; sudo() { [[ "$*" == "/bin/bash $WORK/task-1.sh IA-9" ]]; }; run_task 1; [[ ${RESULTS[1]} == Done ]]
     sudo() { [[ "$*" == "/bin/bash $WORK/task-2.sh" ]]; }; run_task 2; [[ ${RESULTS[2]} == Done ]]
+    sudo() { [[ "$*" == "/bin/bash $WORK/task-23.sh" ]]; }; TC_CLEAN=0; run_task 23; [[ ${RESULTS[23]} == Done ]]
+    sudo() { [[ "$*" == "/bin/bash $WORK/task-23.sh --clean-take-control" ]]; }; TC_CLEAN=1; run_task 23; [[ ${RESULTS[23]} == Done ]]
     # A hung task is killed after its timeout and the result says so.
     TIMEOUTS[3]=1; sudo() { sleep 30; }
     start=$(date +%s); run_task 3 && exit 1; [[ $(( $(date +%s) - start )) -lt 10 && ${RESULTS[3]} == 'Timed out after 1s' ]] || { echo 'FAIL: timeout'; exit 1; }
