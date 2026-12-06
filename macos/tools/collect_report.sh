@@ -114,6 +114,7 @@ echo "macOS $(sw_vers -productVersion)  $(sysctl -n hw.model)  admin checks: $([
 echo "MDM: $(profiles status -type enrollment 2>/dev/null | tr '\n' ' ')"
 echo "Helfy profiles: $(S profiles list -all 2>/dev/null | grep -o 'co\.helfy\.profile\.[a-z-]*' | sort -u | tr '\n' ' ')"
 echo "FileVault: $(fdesetup status 2>/dev/null | head -1)"
+echo "Agents: N-central $(pgrep -x nagent >/dev/null && echo running || echo NOT running)$( [[ -e /usr/local/rmmagent/rmmagentd ]] && echo ', old N-sight still installed')"
 echo "System extensions: $(systemextensionsctl list 2>/dev/null | grep -c 'activated enabled') activated+enabled, $(systemextensionsctl list 2>/dev/null | grep -ciE 'waiting|awaiting') waiting for user"
 echo "PPPC builder: $(grep -E '^Wrote|Nothing found|invalid' "$dir/06-pppc-builder.txt" 2>/dev/null | tail -1 | sed 's|^Wrote .*/|Wrote |')"
 } >"$dir/00-summary.txt"

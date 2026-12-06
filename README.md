@@ -63,8 +63,7 @@ When adding or changing scripts, follow **N-SIGHT_SCRIPT_STANDARDS.md** so behav
 
 ## Interactive Windows onboarding (PowerShell)
 
-1. Download the N-sight **Windows** agent from the dashboard (Download Agent > Windows) into
-   `Downloads` - links expire, so nothing is baked in.
+1. Nothing to prepare: the N-central agent is downloaded from our N-central server.
 2. In any PowerShell window (it asks for UAC by itself), or double-click
    `windows/tools/Onboarding_Menu_windows.cmd`:
 
@@ -73,7 +72,7 @@ irm https://raw.githubusercontent.com/nirli-439/n-sight_scripts/main/windows/too
 ```
 
 Plain numbered menu (works in every console): type numbers to toggle (`13 18`, `2-4`),
-`a` all, `n` none, **Enter** runs, `q` quits. Order: N-central agent, remove McAfee,
+`a` all, `n` none, **Enter** runs, `q` quits. Order: N-central agent, remove old N-sight agent (optional), remove McAfee,
 remove consumer bloat, remove OneDrive, Bitdefender, Chrome, Chrome default browser,
 Google Drive, Slack, Twingate, GCPW, Claude Desktop, Figma Desktop, Claude Code + AI CLIs (optional),
 speed & focus tweaks, hibernate/lid, screen lock, pin desktop apps, OpenSSH (optional).
@@ -88,6 +87,12 @@ admin) and one summary popup is shown. Logs: `C:\logs\<yyyyMMdd>\`.
   Authenticode signature from N-able Technologies, customer 1863, waits for `Windows Agent Service`.
   Registration token baked in like the Mac/Linux tasks (**expires 2026-12-21**). The old
   `Install_NSight_Agent.ps1` stays in the repo for manual use.
+- `windows/tasks/Remove_NSight_Agent.ps1` (optional item 2, migration) - refuses unless the N-central
+  `Windows Agent Service` is running (never leaves a PC unmanaged; `NSIGHT_REMOVE_FORCE=1` overrides),
+  then runs the "Advanced Monitoring Agent" uninstaller silently and checks service + `winagent.exe` are gone.
+  Never touches the N-central "Windows Agent", Take Control or Bitdefender. Afterwards delete the device
+  in the N-sight dashboard. The menu's final popup always shows the agent state (N-central running /
+  old N-sight still installed).
 - `windows/tasks/Optimize_Windows_AI_Workstation.ps1` (+ `Check_Windows_Optimized.ps1`) -
   winutil-style safe tweaks for a Claude/Chrome laptop: restore point first; telemetry,
   ads, suggestions, widgets, Copilot, Recall, Bing-in-Start, Game DVR off; best-performance

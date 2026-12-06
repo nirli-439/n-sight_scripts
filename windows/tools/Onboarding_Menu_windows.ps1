@@ -47,6 +47,7 @@ function New-Item2 { param($Name, $Script, $Timeout, $On = $true, $Launch = $nul
 # Order matters: agent first (machine shows up in N-central), removals before installs, tweaks/pins last.
 $Items = @(
     (New-Item2 'N-central agent'           'tasks/Install_NCentral_Agent.ps1'            900)
+    (New-Item2 'Remove old N-sight agent'  'tasks/Remove_NSight_Agent.ps1'               900  $false)
     (New-Item2 'Remove McAfee'             'tasks/Remove_McAfee.ps1'                     600)
     (New-Item2 'Remove consumer bloat'     'tasks/Remove_Windows_Consumer_Bloat.ps1'     600)
     (New-Item2 'Remove OneDrive'           'tasks/Remove_OneDrive.ps1'                   180)
@@ -131,6 +132,18 @@ function Open-App { param([string]$Key)
     return $false
 }
 
+# Final agent check: N-central must run; flag an N-sight agent left from before the migration.
+function Get-AgentStatus {
+    $nc = Get-Service -Name 'Windows Agent Service' -ErrorAction SilentlyContinue
+    $line = if ($nc -and $nc.Status -eq 'Running') { 'OK   N-central agent running' }
+            elseif ($nc) { "WARN N-central agent installed but $($nc.Status)" }
+            else { 'FAIL N-central agent not installed' }
+    if (Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Advanced Monitoring Agent*' }) {
+        $line += "`nWARN old N-sight agent still installed - run 'Remove old N-sight agent' once N-central shows the PC"
+    }
+    return $line
+}
+
 function Invoke-Selected {
     $sel = @($Items | Where-Object Selected)
     if ($sel.Count -eq 0) { return }
@@ -166,6 +179,9 @@ function Invoke-Selected {
 
     $bad = @($sel | Where-Object { -not $_.Ok })
     $summary = ($sel | ForEach-Object { "$($_.Name): $($_.Result)" }) -join "`n"
+    $agent = Get-AgentStatus
+    $summary += "`n`n$agent"
+    Write-Log $agent
     $title = if ($bad.Count) { 'Setup finished with warnings or failures' } else { 'Setup finished' }
     Write-Log "== $title"
     try { $null = (New-Object -ComObject WScript.Shell).Popup("$summary`n`nLog: $LogFile`nTask logs: $LogDir", 120, $title, $(if ($bad.Count) { 48 } else { 64 })) } catch {}
