@@ -114,9 +114,19 @@ curl -fsSL is.gd/helfymac | bash
 **Permissions pop up by themselves.** Before starting: a dialog asks for **Full Disk Access** for Terminal
 (opens the right Settings page and continues on its own once it is on; "Quit & Reopen" if asked, then run
 again), checks 10 GB free disk and warns on low battery. After the installers: one dialog per approval
-macOS still wants (system extensions waiting, Bitdefender / N-sight Full Disk Access, MSP Anywhere /
+macOS still wants (system extensions waiting, Bitdefender / N-central Full Disk Access, MSP Anywhere /
 Take Control Accessibility + Screen Recording) - each opens its Settings page and closes by itself when
 allowed; anything not covered by the MDM PPPC profile. Results are in the final summary.
+The MDM "Device Enrollment" approval gets the same self-closing dialog.
+
+**Live feedback while it runs** (2026-12-06): a Notification Center banner after every step
+(`[3/18] Slack: OK (34 s) - next: Twingate`, or PROBLEM + error sound), progress in the Terminal title,
+plain failures **retried once automatically** at the end (not timeouts / the admin step / the removal).
+After the N-central install it waits up to 90 s for the agent's first connection to `ncod151` and says
+"connected" or "not connected yet". Final checks also read back the tweaks (no sleep on charger, screen
+lock <= 15 min + password, Mac settings, Chrome default) and whether N-central is connected. End: sound +
+summary with **Open log**, and when anything needs attention **Make problem report** (builds the
+`is.gd/helfyreport` zip on the Desktop). Tests silence all of it with `HELFY_QUIET=1`.
 
 
 No menu, run the defaults: `curl -fsSL is.gd/helfymac | bash -s -- --auto --name IA-123`

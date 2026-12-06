@@ -2,7 +2,7 @@
 # Safe: no installs, no sudo, Git writes only an isolated temporary config.
 set -euo pipefail
 cd "$(dirname "$0")"
-export HELFY_NO_PERMS=1   # never pop permission dialogs in tests
+export HELFY_NO_PERMS=1 HELFY_QUIET=1 HELFY_RETRY_WAIT=0 HELFY_NC_WAIT=0   # no dialogs, banners, sounds or waits in tests
 source ./Onboarding_Menu_mac.sh
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/onboarding-extras.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
@@ -70,3 +70,32 @@ echo 'PASS: app routing, correct Google Gemini cask, Git identity, Keychain defa
     rm -rf "$WORK"
 ) || exit 1
 echo 'PASS permission popups'
+
+# Tweak checks read the live settings (stubbed here) and flag what did not stick.
+(
+    source ./Onboarding_Menu_mac.sh
+    SELECTED=(0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 0 0)
+    pmset() { printf 'Battery Power:\n sleep 1\nAC Power:\n sleep 0\n displaysleep 15\n'; }
+    defaults() { case "$*" in *idleTime*) echo 900 ;; *askForPassword*) echo 1 ;; *AppleShowAllExtensions*) echo 1 ;; *show-recents*) echo 0 ;; esac; }
+    chrome_is_default() { return 1; }
+    out=$(tweak_checks) && { echo 'FAIL: Chrome not default must fail'; exit 1; }
+    [[ "$out" == *'OK   No sleep on charger'* && "$out" == *'OK   Screen lock 15 min'* && "$out" == *'OK   Mac settings applied'* && "$out" == *'NOT the default browser'* ]] \
+        || { echo "FAIL: tweak checks: $out"; exit 1; }
+    pmset() { printf 'AC Power:\n sleep 10\n'; }; chrome_is_default() { :; }
+    out=$(tweak_checks) && { echo 'FAIL: sleep 10 must fail'; exit 1; }
+    [[ "$out" == *'still sleeps on charger'* ]] || { echo "FAIL: $out"; exit 1; }
+)
+echo 'PASS tweak checks'
+
+# Final popup gets the "Make problem report" button only when something needs attention.
+(
+    source ./Onboarding_Menu_mac.sh
+    LOG_FILE=/dev/null; launch_app() { :; }; request_permissions() { :; }
+    SELECTED=(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0)
+    MODE=''; popup() { MODE=${3:-}; }
+    run_task() { RESULTS[$1]=Done; }; final_checks() { echo 'OK   all'; }
+    run_selected; [[ $MODE == log ]] || { echo "FAIL: success mode '$MODE'"; exit 1; }
+    final_checks() { echo '--   N-central agent not running'; }
+    run_selected; [[ $MODE == report ]] || { echo "FAIL: attention mode '$MODE'"; exit 1; }
+)
+echo 'PASS final popup buttons'

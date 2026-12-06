@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")"
 [[ -f Onboarding_Menu_mac.sh ]] || { echo 'FAIL: onboarding menu missing'; exit 1; }
-export HELFY_NO_PERMS=1   # never pop permission dialogs in tests
+export HELFY_NO_PERMS=1 HELFY_QUIET=1 HELFY_RETRY_WAIT=0 HELFY_NC_WAIT=0   # no dialogs, banners, sounds or waits in tests
 source ./Onboarding_Menu_mac.sh
 n=${#NAMES[@]}
 [[ $n == 23 && ${#PATHS[@]} == $n && ${#SELECTED[@]} == $n && ${#TIMEOUTS[@]} == $n && ${#APPS[@]} == $n && ${#RESULTS[@]} == $n ]] \
@@ -24,12 +24,13 @@ run_task() { CALLS="$CALLS $1"; [[ $1 != 3 ]]; }
 POPUPS=0
 popup() {
     POPUPS=$((POPUPS + 1))
-    [[ "$CALLS" == ' 1 3 6 8 10 11 12 13 14 15 16 17' ]] || { echo 'FAIL: popup before queue finished'; exit 1; }
+    [[ "$CALLS" == ' 1 3 6 8 10 11 12 13 14 15 16 17 3' ]] || { echo 'FAIL: popup before queue finished'; exit 1; }
     [[ "$2" == *'Bitdefender:'* && "$2" == *'1Password:'* && "$2" == *'Final checks'* ]] || { echo 'FAIL: missing final summary'; exit 1; }
 }
 run_selected && { echo 'FAIL: failure not propagated'; exit 1; }
-[[ "$CALLS" == ' 1 3 6 8 10 11 12 13 14 15 16 17' ]] || { echo "FAIL: order: $CALLS"; exit 1; }
+[[ "$CALLS" == ' 1 3 6 8 10 11 12 13 14 15 16 17 3' ]] || { echo "FAIL: order: $CALLS"; exit 1; }
 [[ $POPUPS == 1 ]] || { echo 'FAIL: expected one final popup'; exit 1; }
+echo 'PASS failed step retried once, then reported'
 
 # Up-front questions: removal guard, ADMIN guard, invalid asset key, agent skip.
 (

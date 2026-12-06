@@ -43,11 +43,40 @@ launch_app() {
 
 toggle() { SELECTED[$1]=$((1 - SELECTED[$1])); }
 
-popup() {
+popup() {   # popup TITLE MESSAGE [log|report] - extra buttons: "Open log", "Make problem report"
     # Arguments, not interpolated AppleScript: app names/messages cannot inject code.
-    /usr/bin/osascript -e 'on run argv' \
-        -e 'display dialog (item 2 of argv) with title (item 1 of argv) buttons {"OK"} default button "OK" with icon note giving up after 120' \
-        -e 'end run' -- "$1" "$2" >/dev/null 2>&1 || true
+    local btns='{"OK"}' def='"OK"' wait=120 out
+    case "${3:-}" in
+        log)    btns='{"Open log", "OK"}'; wait=300 ;;
+        report) btns='{"Open log", "Make problem report", "OK"}'; def='"Make problem report"'; wait=300 ;;
+    esac
+    out=$(/usr/bin/osascript -e 'on run argv' \
+        -e "display dialog (item 2 of argv) with title (item 1 of argv) buttons $btns default button $def with icon note giving up after $wait" \
+        -e 'end run' -- "$1" "$2" 2>/dev/null) || true
+    case "$out" in
+        *'Make problem report'*) make_report ;;
+        *'Open log'*) /usr/bin/open -a Console "$LOG_FILE" 2>/dev/null ;;
+    esac
+}
+
+# Live feedback while the queue runs. HELFY_QUIET=1 (tests) silences all of it.
+notify() {   # banner in Notification Center, never blocks
+    [[ -z "${HELFY_QUIET:-}" ]] || return 0
+    /usr/bin/osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title "Helfy setup" subtitle (item 1 of argv)' \
+        -e 'end run' -- "$1" "$2" >/dev/null 2>&1 &
+}
+sound() { [[ -z "${HELFY_QUIET:-}" ]] || return 0; /usr/bin/afplay "/System/Library/Sounds/$1.aiff" >/dev/null 2>&1 & }
+progress_title() { [[ -n "${HELFY_QUIET:-}" ]] || printf '\033]0;Helfy setup - %s\007' "$1"; }
+
+# "Make problem report" button: the same zip as  curl -fsSL is.gd/helfyreport | bash
+make_report() {
+    echo; echo 'Making the problem report (about 1 minute)...'
+    notify 'Problem report' 'Collecting - the zip appears on the Desktop, AirDrop it to Nir'
+    if stage_file tools/collect_report.sh "$WORK/report.sh" && /bin/bash -n "$WORK/report.sh"; then
+        /bin/bash "$WORK/report.sh"
+    else
+        echo 'Could not get the report script - run:  curl -fsSL is.gd/helfyreport | bash'
+    fi
 }
 
 # ---- "Allow" permissions: pop up a dialog, open the exact Settings page, close by itself
@@ -58,7 +87,10 @@ PERMS_SUMMARY=''
 
 open_pane() {   # open_pane Privacy_AllFiles | Privacy_ScreenCapture | Privacy_Accessibility | Extensions
     local major; major=$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)
-    if [[ "$1" == Extensions ]]; then
+    if [[ "$1" == Profiles ]]; then
+        if [[ ${major:-0} -ge 13 ]]; then open 'x-apple.systempreferences:com.apple.Profiles-Settings.extension'
+        else open 'x-apple.systempreferences:com.apple.preferences.configurationprofiles'; fi
+    elif [[ "$1" == Extensions ]]; then
         if [[ ${major:-0} -ge 13 ]]; then open 'x-apple.systempreferences:com.apple.LoginItems-Settings.extension'
         else open 'x-apple.systempreferences:com.apple.preference.security?General'; fi
     elif [[ ${major:-0} -ge 13 ]]; then open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?$1"
@@ -114,6 +146,16 @@ remote_app_installed() {
     ls -d /Applications/*.app /Library/MSP\ Anywhere* /Library/Application\ Support/MSP\ Anywhere* 2>/dev/null \
         | grep -Eiq 'msp anywhere|take ?control'
 }
+# N-central agent has a live TLS connection to the server (= registered and checking in).
+ncentral_connected() {
+    /usr/bin/sudo -n /usr/sbin/lsof -nP -a -c nagent -iTCP -sTCP:ESTABLISHED 2>/dev/null | grep -q ':443'
+}
+wait_ncentral() {   # right after the install: up to 90 s for the first check-in
+    local end=$((SECONDS + ${HELFY_NC_WAIT:-90}))
+    pgrep -x nagent >/dev/null 2>&1 || return 1
+    while :; do ncentral_connected && return 0; [[ $SECONDS -lt $end ]] || return 1; sleep 5; done
+}
+mdm_enrolled() { profiles status -type enrollment 2>/dev/null | grep -q 'MDM enrollment: Yes'; }
 no_ext_waiting() { ! systemextensionsctl list 2>/dev/null | grep -q 'waiting for user'; }
 bd_fda()  { tcc_allowed kTCCServiceSystemPolicyAllFiles "$BD_RE" mdm; [[ $? != 1 ]]; }
 agent_fda() { tcc_allowed kTCCServiceSystemPolicyAllFiles "$AGENT_RE" mdm; [[ $? != 1 ]]; }
@@ -385,12 +427,36 @@ run_task() {
     esac
 }
 
+# Did the selected tweaks really stick? (reads the live settings, not the task's exit code)
+tweak_checks() {
+    local ok=0 ac idle ask
+    if [[ ${SELECTED[19]:-0} == 1 ]]; then
+        ac=$(pmset -g custom 2>/dev/null | awk '/^AC Power:/{f=1;next} /Power:/{f=0} f'); [[ -n "$ac" ]] || ac=$(pmset -g custom 2>/dev/null)
+        if printf '%s\n' "$ac" | grep -Eq '^ *sleep +0( |$)'; then echo 'OK   No sleep on charger'; else echo '--   Mac still sleeps on charger'; ok=1; fi
+    fi
+    if [[ ${SELECTED[20]:-0} == 1 ]]; then
+        idle=$(defaults -currentHost read com.apple.screensaver idleTime 2>/dev/null); ask=$(defaults read com.apple.screensaver askForPassword 2>/dev/null)
+        if [[ "$idle" =~ ^[0-9]+$ && $idle -gt 0 && $idle -le 900 && "$ask" == 1 ]]; then echo "OK   Screen lock $((idle / 60)) min + password"
+        else echo "--   Screen lock not set (idle '${idle:-?}', password '${ask:-?}') - the MDM baseline profile also sets it"; ok=1; fi
+    fi
+    if [[ ${SELECTED[18]:-0} == 1 ]]; then
+        if [[ "$(defaults read NSGlobalDomain AppleShowAllExtensions 2>/dev/null)" == 1 && "$(defaults read com.apple.dock show-recents 2>/dev/null)" == 0 ]]; then
+            echo 'OK   Mac settings applied'; else echo '--   Mac settings not applied'; ok=1; fi
+    fi
+    if [[ ${SELECTED[5]:-0} == 1 ]]; then
+        if chrome_is_default; then echo 'OK   Chrome is the default browser'; else echo '--   Chrome is NOT the default browser (confirm the macOS dialog)'; ok=1; fi
+    fi
+    return $ok
+}
+
 final_checks() {
     # Same idea as the Windows USB "Final checks": what is actually on the Mac now.
     local name ok=1 i
     name=$(scutil --get ComputerName 2>/dev/null)
     if [[ "$name" =~ ^IA-[0-9]+$ ]]; then echo "OK   Computer name $name"; else echo "--   Computer name '$name' is not an IA-xxx asset key"; ok=0; fi
-    if pgrep -x nagent >/dev/null 2>&1; then echo 'OK   N-central agent running'; else echo '--   N-central agent not running'; ok=0; fi
+    if ! pgrep -x nagent >/dev/null 2>&1; then echo '--   N-central agent not running'; ok=0
+    elif ncentral_connected; then echo 'OK   N-central agent running + connected to the server'
+    else echo '--   N-central agent running but NOT connected (network / firewall / expired token?)'; ok=0; fi
     if pgrep -x rmmagentd >/dev/null 2>&1; then echo '--   old N-sight agent still installed (menu: Remove old N-sight agent)'; fi
     if pgrep -qf BDLDaemon 2>/dev/null; then echo 'OK   Bitdefender running'; else echo '--   Bitdefender not running'; ok=0; fi
     # Encryption is owned by Bitdefender GravityZone (it turns FileVault on and escrows the key).
@@ -412,6 +478,7 @@ final_checks() {
     else
         echo 'OK   Activation Lock off'
     fi
+    tweak_checks || ok=0
     for ((i=0; i<${#NAMES[@]}; i++)); do
         [[ ${SELECTED[$i]:-0} == 1 && -n ${APPS[$i]} ]] || continue
         if [[ -d ${APPS[$i]} ]]; then echo "OK   ${NAMES[$i]}"; else echo "--   ${NAMES[$i]} missing"; ok=0; fi
@@ -419,21 +486,52 @@ final_checks() {
     [[ $ok == 1 ]]
 }
 
+# run_step INDEX LABEL: one task with live feedback (Terminal title, banner, sound on a problem).
+run_step() {
+    local i=$1 label=$2 rc t0=$SECONDS next=${3:-}
+    printf '\n===== %s %s =====\n' "$label" "${NAMES[$i]}" | tee -a "$LOG_FILE"
+    progress_title "$label ${NAMES[$i]}"
+    run_task "$i"; rc=$?
+    if [[ $i == "$I_AGENT" && $rc == 0 ]]; then
+        echo 'Waiting for the N-central agent to check in with the server (max 90 s)...' | tee -a "$LOG_FILE"
+        if wait_ncentral; then RESULTS[$i]='Done - connected to N-central'
+        else RESULTS[$i]='Installed - not connected to N-central yet (check the console in a few min)'; fi
+    fi
+    printf '%s: %s (%ss)\n' "${NAMES[$i]}" "${RESULTS[$i]}" "$((SECONDS - t0))" | tee -a "$LOG_FILE"
+    if [[ $rc == 0 ]]; then notify "$label ${NAMES[$i]}: OK" "${RESULTS[$i]} ($((SECONDS - t0)) s)${next:+ - next: $next}"
+    else notify "$label ${NAMES[$i]}: PROBLEM" "${RESULTS[$i]}${next:+ - continuing with $next}"; sound Basso; fi
+    return $rc
+}
+
 run_selected() {
-    local i rc failed=0 count=0 summary='' title='Setup finished' checks=''
-    local ready=()
+    local i j rc failed=0 count=0 total=0 summary='' title='Setup finished' checks='' next t_start=$SECONDS
+    local ready=() retry=()
+    for ((i=0; i<${#NAMES[@]}; i++)); do [[ ${SELECTED[$i]:-0} != 1 ]] || total=$((total + 1)); done
+    [[ $total == 0 ]] || notify "Starting $total step(s)" 'Keep the Mac on the charger with the lid open. A note pops up after every step.'
     for ((i=0; i<${#NAMES[@]}; i++)); do
         [[ ${SELECTED[$i]:-0} == 1 ]] || continue
-        count=$((count + 1))
-        printf '\n===== [%s] %s =====\n' "$count" "${NAMES[$i]}" | tee -a "$LOG_FILE"
-        run_task "$i"; rc=$?
-        if [[ $rc != 0 ]]; then
+        count=$((count + 1)); next=''
+        for ((j=i+1; j<${#NAMES[@]}; j++)); do [[ ${SELECTED[$j]:-0} != 1 ]] || { next=${NAMES[$j]}; break; }; done
+        run_step "$i" "[$count/$total]" "$next"; rc=$?
+        # Plain failures get one automatic retry at the end (not timeouts, the interactive admin step or the removal).
+        if [[ $rc == 1 && $i != "$I_ADMIN" && $i != "$I_REMOVE" && ${RESULTS[$i]} != Timed* ]]; then
+            retry+=("$i")
+        elif [[ $rc != 0 ]]; then
             failed=1
         elif [[ -n ${APPS[$i]} ]]; then
             ready+=("$i")
         fi
-        printf '%s: %s\n' "${NAMES[$i]}" "${RESULTS[$i]}" | tee -a "$LOG_FILE"
     done
+    if [[ ${#retry[@]} -gt 0 ]]; then
+        printf '\n%s step(s) failed - retrying once in %ss...\n' "${#retry[@]}" "${HELFY_RETRY_WAIT:-15}" | tee -a "$LOG_FILE"
+        notify "Retrying ${#retry[@]} failed step(s)" "$(for i in "${retry[@]}"; do printf '%s, ' "${NAMES[$i]}"; done | sed 's/, $//')"
+        sleep "${HELFY_RETRY_WAIT:-15}"
+        for i in "${retry[@]}"; do
+            run_step "$i" '[retry]'; rc=$?
+            if [[ $rc != 0 ]]; then failed=1
+            else RESULTS[$i]="${RESULTS[$i]} (2nd try)"; [[ -z ${APPS[$i]} ]] || ready+=("$i"); fi
+        done
+    fi
     # Launch only this run's successful GUI selections, after ALL installers.
     for i in ${ready[@]+"${ready[@]}"}; do
         if launch_app "${APPS[$i]}"; then
@@ -457,8 +555,15 @@ run_selected() {
     printf '\nFinished %s selected task(s). Log: %s\n' "$count" "$LOG_FILE"
     printf 'Problem or prompts to report? Run:  curl -fsSL is.gd/helfyreport | bash  (zip on Desktop -> AirDrop to Nir)\n'
     [[ $failed == 0 ]] || title='Setup finished with warnings or failures'
+    [[ $checks != *'--   '* ]] || title="$title - final checks need attention"
     [[ $count != 0 ]] || title='No tasks run'
-    popup "$title" "${summary:-No tasks selected.}${checks:+$'\n'Final checks:$'\n'$checks}"$'\n'"Log: $LOG_FILE"
+    progress_title "$title"
+    if [[ $count != 0 ]]; then
+        if [[ $title == 'Setup finished' ]]; then sound Glass; notify 'All done' "$count step(s) in $(((SECONDS - t_start) / 60)) min"
+        else sound Basso; notify "$title" 'Details in the summary window'; fi
+    fi
+    local mode=log; [[ $title == 'Setup finished' || $count == 0 ]] || mode=report
+    popup "$title" "${summary:-No tasks selected.}${checks:+$'\n'Final checks:$'\n'$checks}"$'\n'"Log: $LOG_FILE"$'\n'"$([[ $mode == report ]] && echo 'Something wrong? Click "Make problem report" and AirDrop the zip to Nir.')" "$mode"
     return "$failed"
 }
 
@@ -567,7 +672,9 @@ mdm_enroll() {
     echo 'MDM: not enrolled - asking Apple Business Manager for this Mac...' | tee -a "$LOG_FILE"
     if sudo /usr/bin/profiles renew -type enrollment >>"$LOG_FILE" 2>&1; then
         echo '>>> Click the "Device Enrollment" notification (or System Settings > General > Device Management) and approve.'
-        popup 'Enroll this Mac' 'Approve "Device Enrollment" in System Settings > General > Device Management. The Helfy profiles arrive after that.'
+        if [[ -z "${HELFY_NO_PERMS:-}" ]] && ask_allow 'Enroll this Mac' 'Click the "Device Enrollment" notification, or Device Management in System Settings, and approve (admin password). The Helfy profiles arrive after that.' Profiles mdm_enrolled; then
+            notify 'Enrolled in MDM' 'Helfy profiles will arrive in a few minutes'
+        fi
     else
         echo 'MDM: this Mac is not assigned to the Helfy MDM server in Apple Business Manager - assign it there, then re-run.' | tee -a "$LOG_FILE"
     fi
