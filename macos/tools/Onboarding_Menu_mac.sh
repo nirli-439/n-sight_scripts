@@ -97,7 +97,8 @@ open_pane() {   # open_pane Privacy_AllFiles | Privacy_ScreenCapture | Privacy_A
     else open "x-apple.systempreferences:com.apple.preference.security?$1"; fi
 } >/dev/null 2>&1
 
-# ask_allow TITLE MESSAGE PANE CHECK_FUNCTION -> 0 granted, 1 skipped / timed out (15 min)
+# ask_allow TITLE MESSAGE PANE CHECK_FUNCTION -> 0 granted (verified), 1 skipped / timed out (15 min),
+# 3 technician clicked "Done" but macOS does not show it yet (never re-asks: no endless popups)
 ask_allow() {
     local title=$1 msg=$2 pane=$3 check=$4 pid btn f="$WORK/dialog.out" end=$((SECONDS + 900))
     "$check" && return 0
@@ -119,6 +120,10 @@ This window closes by itself when it is allowed." >"$f" 2>/dev/null &
         "$check" && { echo "    allowed: $title" | tee -a "$LOG_FILE"; return 0; }
         case "$btn" in
             *Skip*|*'gave up:true'*) break ;;
+            *Done*)   # TCC can lag a few seconds; then trust the technician instead of popping up again
+                local k; for k in 1 2 3 4 5; do sleep 2; "$check" && { echo "    allowed: $title" | tee -a "$LOG_FILE"; return 0; }; done
+                echo "    technician clicked Done, not visible to the check yet: $title" | tee -a "$LOG_FILE"
+                return 3 ;;
             *Open*) open_pane "$pane" ;;
             '') sleep 3 ;;   # no GUI (e.g. SSH): keep polling quietly until the deadline
         esac
@@ -140,7 +145,7 @@ tcc_allowed() {   # tcc_allowed kTCCServiceX REGEX [mdm]
 }
 
 RC_RE='msp ?anywhere|mspa|takecontrol|take ?control|swi|n-able|nable|beanywhere'
-BD_RE='bitdefender'
+BD_RE='bitdefender|epsecurity|bdldaemon|GUNFMW623Y'   # every Bitdefender component name seen on Macs
 AGENT_RE='n-central|nagent|n-able|nable'
 remote_app_installed() {
     ls -d /Applications/*.app /Library/MSP\ Anywhere* /Library/Application\ Support/MSP\ Anywhere* 2>/dev/null \
@@ -162,6 +167,8 @@ agent_fda() { tcc_allowed kTCCServiceSystemPolicyAllFiles "$AGENT_RE" mdm; [[ $?
 rc_screen() { tcc_allowed kTCCServiceScreenCapture "$RC_RE"; [[ $? != 1 ]]; }
 rc_access() { tcc_allowed kTCCServiceAccessibility "$RC_RE" mdm; [[ $? != 1 ]]; }
 
+allow_result() { case $1 in 0) echo OK ;; 3) echo 'Done by technician (not verified)' ;; *) echo 'NOT allowed' ;; esac; }
+
 # After the installers: everything macOS still wants a human "Allow" for, one popup each.
 request_permissions() {
     [[ -z "${HELFY_NO_PERMS:-}" ]] || return 0
@@ -170,25 +177,25 @@ request_permissions() {
     waiting=$(systemextensionsctl list 2>/dev/null | awk -F'\t' '/waiting for user/{print $NF}' | sed 's/ (.*//' | sort -u | tr '\n' ',' | sed 's/,$//; s/,/, /g')
     if [[ -n "$waiting" ]]; then
         ask_allow 'Allow system extensions' "Turn ON / Allow: $waiting
-(System Settings > General > Login Items & Extensions; admin password may be asked)" Extensions no_ext_waiting \
-            && r=OK || r='NOT approved'; PERMS_SUMMARY+="System extensions: $r"$'\n'
+(System Settings > General > Login Items & Extensions; admin password may be asked)" Extensions no_ext_waiting ; r=$(allow_result $?)
+            PERMS_SUMMARY+="System extensions: $r"$'\n'
     fi
     if [[ -d /Library/Bitdefender ]] && ! bd_fda; then
-        ask_allow 'Bitdefender: Full Disk Access' 'Turn ON every Bitdefender entry in Full Disk Access.' Privacy_AllFiles bd_fda \
-            && r=OK || r='NOT allowed'; PERMS_SUMMARY+="Bitdefender Full Disk Access: $r"$'\n'
+        ask_allow 'Bitdefender: Full Disk Access' 'Turn ON every Bitdefender entry in Full Disk Access.' Privacy_AllFiles bd_fda ; r=$(allow_result $?)
+            PERMS_SUMMARY+="Bitdefender Full Disk Access: $r"$'\n'
     fi
     if [[ -d '/Library/N-central Agent' ]] && ! agent_fda; then
-        ask_allow 'N-central agent: Full Disk Access' 'Turn ON the N-central Agent entries in Full Disk Access.' Privacy_AllFiles agent_fda \
-            && r=OK || r='NOT allowed'; PERMS_SUMMARY+="N-central Full Disk Access: $r"$'\n'
+        ask_allow 'N-central agent: Full Disk Access' 'Turn ON the N-central Agent entries in Full Disk Access.' Privacy_AllFiles agent_fda ; r=$(allow_result $?)
+            PERMS_SUMMARY+="N-central Full Disk Access: $r"$'\n'
     fi
     if remote_app_installed; then
         if ! rc_access; then
-            ask_allow 'Remote support: Accessibility' 'Turn ON MSP Anywhere / Take Control in Accessibility (lets IT control the mouse when you ask for help).' Privacy_Accessibility rc_access \
-                && r=OK || r='NOT allowed'; PERMS_SUMMARY+="Remote support Accessibility: $r"$'\n'
+            ask_allow 'Remote support: Accessibility' 'Turn ON MSP Anywhere / Take Control in Accessibility (lets IT control the mouse when you ask for help).' Privacy_Accessibility rc_access ; r=$(allow_result $?)
+                PERMS_SUMMARY+="Remote support Accessibility: $r"$'\n'
         fi
         if ! rc_screen; then
-            ask_allow 'Remote support: Screen Recording' 'Turn ON MSP Anywhere / Take Control in Screen & System Audio Recording (Apple requires this one click).' Privacy_ScreenCapture rc_screen \
-                && r=OK || r='NOT allowed'; PERMS_SUMMARY+="Remote support Screen Recording: $r"$'\n'
+            ask_allow 'Remote support: Screen Recording' 'Turn ON MSP Anywhere / Take Control in Screen & System Audio Recording (Apple requires this one click).' Privacy_ScreenCapture rc_screen ; r=$(allow_result $?)
+                PERMS_SUMMARY+="Remote support Screen Recording: $r"$'\n'
         fi
     fi
     [[ -n "$PERMS_SUMMARY" ]] || echo '    nothing to approve' | tee -a "$LOG_FILE"

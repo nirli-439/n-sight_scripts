@@ -65,6 +65,14 @@ echo 'PASS: app routing, correct Google Gemini cask, Git identity, Keychain defa
     never() { return 1; }
     fake_osa() { echo 'button returned:Skip, gave up:false'; }
     ask_allow 'T' 'M' Privacy_AllFiles never >/dev/null && { echo 'FAIL: skip'; exit 1; }
+    : >"$WORK/calls"; fake_osa() { echo x >>"$WORK/calls"; echo 'button returned:Done, gave up:false'; }
+    ask_allow 'T' 'M' Privacy_AllFiles never >/dev/null; rc=$?
+    CALLS=$(wc -l <"$WORK/calls" | tr -d ' ')
+    [[ $rc == 3 && $CALLS == 1 ]] || { echo "FAIL: Done must end the popup (rc $rc, dialogs $CALLS)"; exit 1; }
+    [[ "$(allow_result 3)" == *'not verified'* ]] || { echo 'FAIL: Done result text'; exit 1; }
+    N=0; fake_osa() { echo 'button returned:Done, gave up:false'; }
+    ask_allow 'T' 'M' Privacy_AllFiles granted_after_3 >/dev/null || { echo 'FAIL: Done + late TCC grant must verify'; exit 1; }
+    printf '%s\n' com.epsecurity.agent | grep -Eiq "$BD_RE" || { echo 'FAIL: epsecurity component not matched'; exit 1; }
     already() { return 0; }
     ask_allow 'T' 'M' Privacy_AllFiles already >/dev/null || { echo 'FAIL: already allowed'; exit 1; }
     rm -rf "$WORK"
