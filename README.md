@@ -71,8 +71,7 @@ When adding or changing scripts, follow **N-SIGHT_SCRIPT_STANDARDS.md** so behav
 irm https://raw.githubusercontent.com/nirli-439/n-sight_scripts/main/windows/tools/Onboarding_Menu_windows.ps1 | iex
 ```
 
-Plain numbered menu (works in every console): type numbers to toggle (`13 18`, `2-4`),
-`a` all, `n` none, **Enter** runs, `q` quits. Order: N-central agent, remove old N-sight agent (optional), remove McAfee,
+No choosing: it lists what will run, **Enter** starts it (optional items are skipped). Order: N-central agent, remove old N-sight agent (optional), remove McAfee,
 remove consumer bloat, remove OneDrive, Bitdefender, Chrome, Chrome default browser,
 Google Drive, Slack, Twingate, GCPW, Claude Desktop, Figma Desktop, Claude Code + AI CLIs (optional),
 speed & focus tweaks, hibernate/lid, screen lock, pin desktop apps, OpenSSH (optional).
