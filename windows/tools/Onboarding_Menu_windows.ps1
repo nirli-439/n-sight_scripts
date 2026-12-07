@@ -5,7 +5,7 @@
 # Or double-click windows/tools/Onboarding_Menu_windows.cmd
 #
 # N-central agent is downloaded from our N-central server by its task (nothing to prepare).
-# Type item numbers to toggle, Enter to run.
+# No choosing: it shows what will run, Enter starts it (optional items are skipped).
 # Every task is downloaded fresh from the repo (cache-busted), checked for syntax, then run
 # one at a time with a timeout - a hung installer is killed and the menu moves on.
 
@@ -76,15 +76,14 @@ function Show-Menu {
     Clear-Host
     Write-Host "Windows onboarding - $env:COMPUTERNAME" -ForegroundColor Cyan
     Write-Host ''
-    for ($i = 0; $i -lt $Items.Count; $i++) {
-        $it = $Items[$i]
-        $mark = if ($it.Selected) { 'x' } else { ' ' }
+    $sel = @($Items | Where-Object Selected)
+    for ($i = 0; $i -lt $sel.Count; $i++) {
+        $it = $sel[$i]
         $color = switch -Wildcard ($it.Result) { 'Done*' { 'Green' } 'Warning*' { 'Yellow' } 'Failed*' { 'Red' } 'Timed*' { 'Red' } default { 'Gray' } }
-        Write-Host ('[{0}] {1,2}. {2,-26}' -f $mark, ($i + 1), $it.Name) -NoNewline
+        Write-Host ('{0,2}. {1,-26}' -f ($i + 1), $it.Name) -NoNewline
         Write-Host $it.Result -ForegroundColor $color
     }
     Write-Host ''
-    Write-Host 'Type numbers to toggle (e.g. 13 18 or 2-4), a = all, n = none, Enter = run selected, q = quit'
 }
 
 function Get-RemoteScript { param([string]$RelPath, [string]$Dest)
@@ -190,25 +189,13 @@ function Invoke-Selected {
 # --- Main loop ---
 Write-Log "Onboarding menu started on $env:COMPUTERNAME from $BaseUrl"
 try {
-    while ($true) {
-        Show-Menu
-        $in = (Read-Host '>').Trim().ToLowerInvariant()
-        if ($in -eq 'q') { break }
-        if ($in -eq '' -or $in -eq 'r') {
-            Invoke-Selected
-            Write-Host "`nDone. Log: $LogFile  - press Enter to return to the menu" -ForegroundColor Cyan
-            [void](Read-Host)
-            continue
-        }
-        if ($in -eq 'a') { $Items | ForEach-Object { $_.Selected = $true }; continue }
-        if ($in -eq 'n') { $Items | ForEach-Object { $_.Selected = $false }; continue }
-        foreach ($tok in ($in -split '[\s,]+')) {
-            if ($tok -match '^(\d+)-(\d+)$') { $range = [int]$Matches[1]..[int]$Matches[2] }
-            elseif ($tok -match '^\d+$') { $range = @([int]$tok) }
-            else { continue }
-            foreach ($k in $range) { if ($k -ge 1 -and $k -le $Items.Count) { $Items[$k - 1].Selected = -not $Items[$k - 1].Selected } }
-        }
-    }
+    Show-Menu
+    Write-Host 'Press Enter to start (or close this window to cancel)' -ForegroundColor Cyan
+    [void](Read-Host)
+    Invoke-Selected
+    Show-Menu
+    Write-Host "Finished. Log: $LogFile  - press Enter to close" -ForegroundColor Cyan
+    [void](Read-Host)
 } finally {
     Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue
 }
