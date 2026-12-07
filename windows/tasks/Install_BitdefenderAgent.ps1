@@ -3,7 +3,8 @@
     Download and silently install the Bitdefender GravityZone Windows agent (setup downloader).
 
 .DESCRIPTION
-    Downloads the organization-specific setup downloader EXE from GravityZone to %TEMP% and runs:
+    Downloads the organization-specific setup downloader EXE from GravityZone to %TEMP% (keeping its
+    original setupdownloader_[...].exe name - the package link is read from it) and runs:
     /bdparams /silent
 
     N-Sight "Deploy from URL" (same behavior): use the Source URL below, download to %TEMP%,
@@ -39,7 +40,12 @@ $Script:ExitCode = $EXIT_CRITICAL
 
 # Organization package URL (GravityZone setup downloader)
 $SetupUrl = "https://cloudgz.gravityzone.bitdefender.com/Packages/BSTWIN/0/setupdownloader_[aHR0cHM6Ly9jbG91ZGd6LWVjcy5ncmF2aXR5em9uZS5iaXRkZWZlbmRlci5jb20vUGFja2FnZXMvQlNUV0lOLzAvaldldkFaL2luc3RhbGxlci54bWw-bGFuZz1lbi1VUw==].exe"
-$DownloadPath = Join-Path $env:TEMP "BitdefenderGZ_SetupDownloader.exe"
+# KEEP the original file name: the setupdownloader reads the company package link from the [base64] part of its
+# OWN name. Renamed (e.g. BitdefenderGZ_SetupDownloader.exe) it cannot find the kit and the install fails.
+$SetupName = [System.Uri]::UnescapeDataString(($SetupUrl -split '/')[-1])
+$WorkDir = Join-Path $env:TEMP ("BitdefenderGZ_" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$TmpPath = Join-Path $WorkDir "download.tmp"
+$DownloadPath = Join-Path $WorkDir $SetupName   # contains [ ] -> only -LiteralPath / .NET APIs below
 
 function Write-Log {
     param([string]$Message, [string]$Level = "INFO")
@@ -64,50 +70,63 @@ function Get-BitdefenderSetupExitHint {
 }
 
 try {
+    if (Get-Service -Name 'EPSecurityService' -ErrorAction SilentlyContinue) {
+        Write-Host "OK: Bitdefender already installed on $env:COMPUTERNAME"
+        exit $EXIT_SUCCESS
+    }
 
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    Write-Log "Downloading Bitdefender setup downloader..."
+    [System.IO.Directory]::CreateDirectory($WorkDir) | Out-Null
+    Write-Log "Downloading Bitdefender setup downloader to $WorkDir ..."
+    # download to a plain name ([ ] in -OutFile is read as a wildcard by PowerShell 5.1), then rename via .NET
+    $ok = $false
     try {
-        Invoke-WebRequest -Uri $SetupUrl -OutFile $DownloadPath -UseBasicParsing -TimeoutSec 900 -ErrorAction Stop
-    } catch {
-        Write-Log "Download failed: $_" -Level "ERROR"
+        Invoke-WebRequest -Uri $SetupUrl -OutFile $TmpPath -UseBasicParsing -TimeoutSec 900 -ErrorAction Stop
+        $ok = $true
+    } catch { Write-Log "Invoke-WebRequest failed: $_ - trying curl.exe" -Level "WARN" }
+    if (-not $ok -and (Get-Command curl.exe -ErrorAction SilentlyContinue)) {
+        & curl.exe -sSfgL --retry 3 --max-time 900 -o $TmpPath $SetupUrl
+        $ok = ($LASTEXITCODE -eq 0)
+        if (-not $ok) { Write-Log "curl.exe failed (exit $LASTEXITCODE)" -Level "ERROR" }
+    }
+    if (-not $ok -or -not [System.IO.File]::Exists($TmpPath) -or (New-Object System.IO.FileInfo $TmpPath).Length -lt 500KB) {
+        Write-Log "Download failed or file too small" -Level "ERROR"
         Write-Host "CRITICAL: Download failed. Log: $LogFile"
         exit $EXIT_CRITICAL
     }
+    [System.IO.File]::Move($TmpPath, $DownloadPath)
+    $sizeMb = [math]::Round((New-Object System.IO.FileInfo $DownloadPath).Length / 1MB, 2)
+    Write-Log "Downloaded ($sizeMb MB): $SetupName"
 
-    if (-not (Test-Path -LiteralPath $DownloadPath)) {
-        Write-Log "Downloaded file missing" -Level "ERROR"
-        Write-Host "CRITICAL: Downloaded file missing. Log: $LogFile"
-        exit $EXIT_CRITICAL
-    }
-
-    $sizeMb = [math]::Round((Get-Item -LiteralPath $DownloadPath).Length / 1MB, 2)
-    Write-Log "Downloaded ($sizeMb MB) to $DownloadPath"
-
-    $argList = @("/bdparams", "/silent")
-    Write-Log "Running installer: $($argList -join ' ')"
+    $argStr = "/bdparams /silent"
+    Write-Log "Running installer: $argStr"
     try {
-        $proc = Start-Process -FilePath $DownloadPath -ArgumentList $argList -Wait -PassThru -NoNewWindow
-        $code = if ($proc -and $null -ne $proc.ExitCode) { $proc.ExitCode } else { -1 }
+        # ProcessStartInfo, not Start-Process: the [ ] in the file name must not be treated as a wildcard
+        $psi = New-Object System.Diagnostics.ProcessStartInfo -Property @{ FileName = $DownloadPath; Arguments = $argStr; UseShellExecute = $false; WorkingDirectory = $WorkDir }
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        $code = if ($proc.WaitForExit(30 * 60 * 1000)) { $proc.ExitCode } else { Write-Log "Installer still running after 30 min" -Level "WARN"; -1 }
         Write-Log "Installer exit code: $code"
         $hint = Get-BitdefenderSetupExitHint -Code $code
-        if ($hint) {
-            Write-Log $hint -Level "WARN"
-        }
-        # 0 = success; 3010/1641 = reboot may be required
-        if ($code -in 0, 3010, 1641) {
-            Write-Host "OK: Bitdefender agent install completed on $env:COMPUTERNAME (exit $code)"
+        if ($hint) { Write-Log $hint -Level "WARN" }
+        # the downloader can exit before the agent service exists -> wait for it (max 10 min)
+        $end = (Get-Date).AddMinutes(10)
+        while (-not (Get-Service -Name 'EPSecurityService' -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 10 }
+        if (Get-Service -Name 'EPSecurityService' -ErrorAction SilentlyContinue) {
+            Write-Host "OK: Bitdefender agent installed on $env:COMPUTERNAME (exit $code)"
+            $Script:ExitCode = $EXIT_SUCCESS
+        } elseif ($code -in 3010, 1641) {
+            Write-Host "OK: Bitdefender install needs a reboot on $env:COMPUTERNAME (exit $code)"
             $Script:ExitCode = $EXIT_SUCCESS
         } else {
-            Write-Log "Install did not report success (exit $code)" -Level "WARN"
-            Write-Host "CRITICAL: Installer returned $code. Log: $LogFile"
+            Write-Log "EPSecurityService not present after install (exit $code)" -Level "WARN"
+            Write-Host "CRITICAL: Installer returned $code, Bitdefender service not found. Log: $LogFile"
             if ($hint) { Write-Host $hint }
         }
     } catch {
-        Write-Log "Start-Process failed: $_" -Level "ERROR"
+        Write-Log "Running installer failed: $_" -Level "ERROR"
         Write-Host "CRITICAL: Failed to run installer - $_"
     } finally {
-        Remove-Item -LiteralPath $DownloadPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
     }
 } catch {
     Write-Log "Script error: $_" -Level "ERROR"
