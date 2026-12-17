@@ -20,7 +20,7 @@
 
     If the setup downloader exits with code 3, the install did not complete. Common causes are
     network or relay access (endpoint must reach your GravityZone relay / Control Center;
-    firewalls often need rules such as TCP 7074 for relay communication — see Bitdefender
+    firewalls often need rules such as TCP 7074 for relay communication - see Bitdefender
     GravityZone deployment and firewall documentation for your topology).
 
 .OUTPUTS
@@ -64,7 +64,7 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 function Get-BitdefenderSetupExitHint {
     param([int]$Code)
     if ($Code -eq 3) {
-        return "GravityZone setup often returns 3 when the endpoint cannot complete install over the network (relay unreachable, DNS, or firewall blocking required ports — e.g. TCP 7074 inbound on the relay from clients in common deployments). Confirm relay FQDN/IP, routing, and firewall rules. See Bitdefender GravityZone / BEST deployment troubleshooting for Windows."
+        return "GravityZone setup often returns 3 when the endpoint cannot complete install over the network (relay unreachable, DNS, or firewall blocking required ports - e.g. TCP 7074 inbound on the relay from clients in common deployments). Confirm relay FQDN/IP, routing, and firewall rules. See Bitdefender GravityZone / BEST deployment troubleshooting for Windows."
     }
     return $null
 }
@@ -96,7 +96,7 @@ try {
     }
     [System.IO.File]::Move($TmpPath, $DownloadPath)
     $sizeMb = [math]::Round((New-Object System.IO.FileInfo $DownloadPath).Length / 1MB, 2)
-    Write-Log "Downloaded ($sizeMb MB): $SetupName"
+    Write-Log "Downloaded $sizeMb MB: $SetupName"
 
     $argStr = "/bdparams /silent"
     Write-Log "Running installer: $argStr"
@@ -130,7 +130,7 @@ try {
     }
 } catch {
     Write-Log "Script error: $_" -Level "ERROR"
-    Write-Host "CRITICAL: $_ — Log: $LogFile"
+    Write-Host "CRITICAL: $_ - Log: $LogFile"
 }
 
 exit $Script:ExitCode
