@@ -1,0 +1,30 @@
+name: Windows PowerShell compatibility
+
+on:
+  push:
+    branches: [main]
+    paths: ['windows/**/*.ps1', 'windows/tools/test_powershell_compat.py', 'windows/tools/test_powershell_parser.ps1', '.github/workflows/windows-powershell.yml']
+  pull_request:
+    paths: ['windows/**/*.ps1', 'windows/tools/test_powershell_compat.py', 'windows/tools/test_powershell_parser.ps1', '.github/workflows/windows-powershell.yml']
+  workflow_dispatch:
+
+jobs:
+  bitdefender-and-changed-scripts:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Bitdefender regression test
+        shell: pwsh
+        run: python -I windows/tools/test_powershell_compat.py
+      - name: Reject PowerShell 5.1 encoding/parser regressions in changed scripts
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            git fetch --no-tags --depth=1 origin $env:GITHUB_BASE_REF
+            $base = "origin/$env:GITHUB_BASE_REF"
+          } else { $base = 'HEAD^' }
+          $files = @(git diff --name-only --diff-filter=ACMR "$base...HEAD" -- 'windows/*.ps1' 'windows/**/*.ps1')
+          if ($files.Count) { python -I windows/tools/test_powershell_compat.py --files @files }
+          else { Write-Host 'No changed PowerShell scripts.' }

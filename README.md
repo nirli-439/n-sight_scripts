@@ -59,6 +59,8 @@ Counts cover tracked checks/tasks only; interactive tools, tests and profiles ar
 
 When adding or changing scripts, follow **N-SIGHT_SCRIPT_STANDARDS.md** so behavior and conventions stay consistent.
 
+Before pushing a Windows installer change, run `python3 -I windows/tools/test_powershell_compat.py` (uses `pwsh` when installed). It checks Windows PowerShell 5.1 encoding, parses without executing anything, and protects Bitdefender's required `setupdownloader_[...].exe` filename and service verification. GitHub Actions runs it and checks changed `.ps1` files on every Windows-script PR/push.
+
 ---
 
 ## Interactive Windows onboarding (PowerShell)
