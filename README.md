@@ -1,15 +1,17 @@
-# N-Sight Scripts (N-Sight)
+# N-central Scripts
 
-> **Purpose**: Automation scripts for deployment via **N-Sight RMM** (N-able Remote Monitoring & Management) to managed **Windows**, **macOS**, and **Linux** (Ubuntu/GNOME focus) endpoints. Used for onboarding, compliance, installs, and remediation—all silent and suitable for Session 0 / SYSTEM or root.
+> **Purpose**: Automation scripts for deployment via **N-central RMM** (N-able Remote Monitoring & Management) to managed **Windows**, **macOS**, and **Linux** (Ubuntu/GNOME focus) endpoints. Used for onboarding, compliance, installs, and remediation—all silent and suitable for Session 0 / SYSTEM or root.
+
+**N-sight is deprecated (2026-12-22).** New installations and N-sight-only refresh/support scripts refuse to run. The repository and URL names are historical; N-sight removal tools remain for migration cleanup.
 
 ---
 
 ## What This Repo Is
 
-- **RMM automation**: Scripts run by N-Sight on endpoints (checks for monitoring, tasks for install/remediate).
+- **RMM automation**: Scripts run by N-central on endpoints (checks for monitoring, tasks for install/remediate).
 - **Multi-platform**: Windows (PowerShell), macOS (Bash), Linux (Bash, Ubuntu/systemd focus).
 - **Check + Task pattern**: **Checks** report status (OK / Warning / Critical); **Tasks** fix or install when triggered (e.g. when a check fails).
-- **Standards**: Exit codes (0 / 1001 / 1002), no user interaction, idempotent, output limits for N-Sight dashboard. See **N-SIGHT_SCRIPT_STANDARDS.md** for full rules.
+- **Standards**: Exit codes (0 / 1001 / 1002), no user interaction, idempotent, output limits for N-central dashboard. See **N-SIGHT_SCRIPT_STANDARDS.md** for full rules.
 
 ---
 
@@ -52,9 +54,9 @@ Counts cover tracked checks/tasks only; interactive tools, tests and profiles ar
 
 ## Core Standards (Summary)
 
-- **Exit codes**: `0` = Success, `1001` = Warning, `1002` = Critical (N-Sight dashboard compliant; codes 1–999 reserved).
+- **Exit codes**: `0` = Success, `1001` = Warning, `1002` = Critical (N-central dashboard compliant; codes 1–999 reserved).
 - **Silent**: Scripts run in Session 0 (SYSTEM/root) with no user interaction.
-- **Output**: Keep under N-Sight limits (e.g. script size, stdout length); first line concise for dashboard (OK / WARNING / CRITICAL, etc.).
+- **Output**: Keep under N-central limits (e.g. script size, stdout length); first line concise for dashboard (OK / WARNING / CRITICAL, etc.).
 - **Linux**: Ubuntu/GNOME focus; use universal `systemd` patterns where possible for portability.
 
 When adding or changing scripts, follow **N-SIGHT_SCRIPT_STANDARDS.md** so behavior and conventions stay consistent.
@@ -86,8 +88,9 @@ admin) and one summary popup is shown. Logs: `C:\logs\<yyyyMMdd>\`.
 - `windows/tasks/Install_NCentral_Agent.ps1` (menu item 1 since 2026-12-03, replaced N-sight) -
   downloads `WindowsAgentSetup.exe` from `ncod151.n-able.com`, installs only with a valid
   Authenticode signature from N-able Technologies, customer 1863, waits for `Windows Agent Service`.
-  Registration token baked in like the Mac/Linux tasks; renew and push when it expires. The old
-  `Install_NSight_Agent.ps1` stays in the repo for manual use.
+  Registration token baked in like the Mac/Linux tasks; renew and push when it expires.
+  `Install_NSight_Agent.ps1` is a deprecated stub and refuses to install N-sight.
+  `Refresh_NCentral_Agent.ps1` replaces the deprecated N-sight refresh task.
 - `windows/tasks/Remove_NSight_Agent.ps1` (optional item 2, migration) - refuses unless the N-central
   `Windows Agent Service` is running (never leaves a PC unmanaged; `NSIGHT_REMOVE_FORCE=1` overrides),
   then runs the "Advanced Monitoring Agent" uninstaller silently and checks service + `winagent.exe` are gone.
@@ -234,7 +237,7 @@ profile GravityZone provides for Mac; for N-sight: `build_nsight_ppcc_mobileconf
 The onboarding final checks report MDM enrollment, which of the 4 Helfy profiles
 arrived, and Activation Lock status.
 
-### MDM enrollment (N-sight Device Management for Apple + Apple Business Manager)
+### Legacy N-sight MDM enrollment (existing enrollments only)
 
 - ABM server token **ISR_OCT_2026** uploaded to Device Management for Apple > Auto-enrollment,
   customer Israel(Helfy). **Expires 25 Nov 2027 - renew before** (ABM > Preferences > MDM server
@@ -316,7 +319,7 @@ system-file umask, while menu logs/work files stay private. Claude Code, Codex a
 Antigravity install as the user, not root. Antigravity's GTK/NSS/audio runtimes and
 Python are installed through Ubuntu packages first; the app itself remains user-scoped.
 These interactive onboarding tools are
-separate from unattended N-sight tasks.
+separate from unattended N-central tasks.
 
 SSH installs OpenSSH Server if needed, validates the current configuration, enables
 and starts `ssh.service`, and verifies listeners on configured ports (including
@@ -356,7 +359,7 @@ python3 linux/tools/test_enable_ssh.py
 
 ---
 
-## N-Sight RMM Deployment
+## N-central RMM Deployment
 
 1. **Automation Manager**: Create policies that run **Tasks** when **Checks** fail (or on schedule).
 2. **Execution context**: Windows (SYSTEM), Linux/macOS (root).
@@ -364,4 +367,4 @@ python3 linux/tools/test_enable_ssh.py
 
 ---
 
-*Last updated: September 2026*
+*Last updated: December 2026*

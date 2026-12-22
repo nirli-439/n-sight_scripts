@@ -84,7 +84,7 @@
     {
       "id": "takecontrol-refresh",
       "check": "Check_TakeControl_Health.ps1",
-      "task": "Refresh_N-Sight_Agent.ps1"
+      "task": "Refresh_NCentral_Agent.ps1"
     },
     {
       "id": "wu-bandwidth",

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Deprecated 2026-12-22. Helfy uses N-central; N-sight support setup is retired.
+echo 'CRITICAL: N-sight support setup is deprecated. Use Install_NCentral_Agent_linux.sh instead.'
+exit 1002
 # =============================================================================
 # Install_N-Sight_Support_Linux.sh - Universal Linux Support Requirements
 # =============================================================================

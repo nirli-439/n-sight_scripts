@@ -1,6 +1,8 @@
-# N-Sight RMM Script Standards
+# N-central RMM Script Standards
 
-> **Purpose**: This repository contains automation scripts for deployment via N-Sight RMM (N-able Remote Monitoring & Management) to managed Windows, Linux, and macOS endpoints.
+> **Purpose**: This repository contains automation scripts for deployment via N-central RMM (N-able Remote Monitoring & Management) to managed Windows, Linux, and macOS endpoints.
+
+**N-sight is deprecated (2026-12-22).** N-sight install, refresh, confirm, support, and `rmmagentd` self-heal scripts are fail-closed stubs. Keep the N-sight removal scripts for migration cleanup. This standards filename and repository URLs are historical.
 
 **Before writing any new script:** Follow the requirements in this document (exit codes, no user interaction, admin checks, error handling, and—when applicable—vendor documentation alignment). If the project adds **AI_SCRIPT_AUTHORING.md** or platform compliance docs (e.g. **windows/WINDOWS_COMPLIANCE.md**), use those as well to keep standards consistent.
 
@@ -8,24 +10,24 @@
 
 ---
 
-## Official N-Sight Platform Limits
+## Official N-central Platform Limits
 
 
 | Constraint          | Limit             | Notes                                 |
 | ------------------- | ----------------- | ------------------------------------- |
 | Script Size         | 65,535 characters | Maximum script file size              |
-| Script Output       | 10,000 characters | stdout captured by N-Sight            |
+| Script Output       | 10,000 characters | stdout captured by N-central            |
 | Dashboard Display   | 255 characters    | First chars shown in All Devices view |
 | Timeout (Default)   | 60 seconds        | Can be increased per task             |
 | Timeout (Maximum)   | 3,600 seconds     | 1 hour maximum execution time         |
-| Reserved Exit Codes | 1-999             | Reserved for N-Sight system scripts   |
+| Reserved Exit Codes | 1-999             | Reserved for N-central system scripts   |
 
 
 > **Source**: [N-able Script Writing Guidelines](https://documentation.n-able.com/remote-management/userguide/Content/script_guide.htm)
 
 ---
 
-## Script Types in N-Sight
+## Script Types in N-central
 
 ### 24x7 Checks (Monitoring Scripts)
 
@@ -45,7 +47,7 @@
 
 ### Windows policies (when used)
 
-- **Location**: `windows/policies/` (if present). Task scripts can be mapped to policy JSONs for deployment in N-Sight (e.g. trigger→task when a check fails).
+- **Location**: `windows/policies/` (if present). Task scripts can be mapped to policy JSONs for deployment in N-central (e.g. trigger→task when a check fails).
 - If the repo includes **windows/policies/**, see that folder’s README for deployment and trigger→policy mapping (e.g. **index.json** for policy names).
 
 ---
@@ -54,7 +56,7 @@
 
 ### CRITICAL: Exit Code Requirements
 
-**N-Sight reserves exit codes 1-999 for system use.** To ensure your script's output displays correctly in the N-Sight dashboard, use exit codes accordingly:
+**N-central reserves exit codes 1-999 for system use.** To ensure your script's output displays correctly in the N-central dashboard, use exit codes accordingly:
 
 
 | Exit Code | Meaning        | Use Case                                |
@@ -67,7 +69,7 @@
 
 ### Migration Note
 
-If you have existing scripts using exit codes 1 and 2, they will still work (non-zero = failure), but the script output text may not display correctly in the N-Sight UI. Migrate to codes >1000 for proper text output display.
+If you have existing scripts using exit codes 1 and 2, they will still work (non-zero = failure), but the script output text may not display correctly in the N-central UI. Migrate to codes >1000 for proper text output display.
 
 ### Exit Code Examples
 
@@ -147,7 +149,7 @@ When a script must behave differently per distro, use runtime detection (e.g. `/
 
 **Important**: User/desktop interaction (dialogs, messages, prompts) is NOT possible.
 
-- **No MessageBox, Read-Host, or GUI prompts** — Use `Write-Host` / `Write-Output` and exit codes so N-Sight can capture results when the Agent runs the script (Session 0, no desktop).
+- **No MessageBox, Read-Host, or GUI prompts** — Use `Write-Host` / `Write-Output` and exit codes so N-central can capture results when the Agent runs the script (Session 0, no desktop).
 
 ---
 
@@ -155,9 +157,9 @@ When a script must behave differently per distro, use runtime detection (e.g. `/
 
 When a script implements a third-party product or vendor procedure (e.g. Google GCPW, Chrome Enterprise, MDM), it must:
 
-1. **Follow N-Sight standards** — Per [N-able Script Writing Guidelines](https://documentation.n-able.com/remote-management/userguide/Content/script_guide.htm): exit codes 0/1001/1002 (codes 1–999 reserved), silent execution, no user interaction, admin check, output via stdout; script/output size within platform limits.
+1. **Follow N-central standards** — Per [N-able Script Writing Guidelines](https://documentation.n-able.com/remote-management/userguide/Content/script_guide.htm): exit codes 0/1001/1002 (codes 1–999 reserved), silent execution, no user interaction, admin check, output via stdout; script/output size within platform limits.
 2. **Align with vendor documentation** — Use official install URLs, registry keys, silent switches, and required steps from the vendor’s current guide (e.g. [Google Workspace Admin Help](https://support.google.com/a/answer/9250996) for GCPW).
-3. **Treat installer/process exit codes as failures** — If the vendor installer or subprocess returns a non-success exit code (e.g. MSI ≠ 0, 3010, 1641), log the code and exit with `1002` (critical) so N-Sight reports failure correctly.
+3. **Treat installer/process exit codes as failures** — If the vendor installer or subprocess returns a non-success exit code (e.g. MSI ≠ 0, 3010, 1641), log the code and exit with `1002` (critical) so N-central reports failure correctly.
 
 Reference vendor docs in the script header (`.DESCRIPTION` / `SYNOPSIS`) so maintainers can verify alignment when updating.
 
@@ -165,7 +167,7 @@ Reference vendor docs in the script header (`.DESCRIPTION` / `SYNOPSIS`) so main
 
 ## PowerShell Scripts (.ps1) - Windows
 
-### Supported by N-Sight Agent
+### Supported by N-central Agent
 
 Windows Agent supports: AMP, DOS Batch, JavaScript, Perl, PHP, **PowerShell**, Python, Ruby, VBS, CMD
 
@@ -180,7 +182,7 @@ Windows Agent supports: AMP, DOS Batch, JavaScript, Perl, PHP, **PowerShell**, P
     Detailed description including:
     - What the script performs
     - Prerequisites
-    - Designed for N-Sight RMM deployment
+    - Designed for N-central RMM deployment
     
 .EXECUTION
     Windows (local):  iex (Get-Content ".\Script_Name.ps1" -Raw)
@@ -215,7 +217,7 @@ $LogDir = "C:\logs\$(Get-Date -Format 'yyyyMMdd')"
 if (-not (Test-Path $LogDir)) { New-Item -Path $LogDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null }
 $LogFile = Join-Path $LogDir "${ScriptName}_$(Get-Date -Format 'yyyyMMdd_HHmmss').log"
 
-# Exit codes for N-Sight
+# Exit codes for N-central
 $EXIT_SUCCESS = 0
 $EXIT_WARNING = 1001
 $EXIT_CRITICAL = 1002
@@ -244,7 +246,7 @@ function Test-IsAdmin {
 function Write-Summary {
     <#
     .SYNOPSIS
-        Writes a slim summary for N-Sight dashboard. Use OK, PASS, WARNING, CRITICAL, or Wait to Task.
+        Writes a slim summary for N-central dashboard. Use OK, PASS, WARNING, CRITICAL, or Wait to Task.
         Keep under 255 characters (slim output format; see "General Script Requirements" above).
     #>
     param(
@@ -252,7 +254,7 @@ function Write-Summary {
         [string]$Status,
         [string]$Message
     )
-    # First line is most visible in N-Sight UI (slim format)
+    # First line is most visible in N-central UI (slim format)
     Write-Host ""
     Write-Host "${Status}: $Message"
 }
@@ -298,7 +300,7 @@ finally {
 }
 ```
 
-### PowerShell Best Practices for N-Sight
+### PowerShell Best Practices for N-central
 
 #### Output Management (Critical for 10K limit)
 
@@ -367,14 +369,14 @@ Policy Structure:
 
 - **Distributions**: All Linux scripts must support **Fedora** (dnf) and **Ubuntu** (apt) in a single script. Prefer one universal script with distro detection over separate Fedora/Ubuntu scripts.
 - **Desktop**: Assume **GNOME** when scripts touch desktop/session settings (e.g. gsettings, GNOME extensions, default apps). Most managed endpoints use GNOME.
-- **N-Sight Agent**: Supports shell scripts, Perl, PHP, Python, Ruby.
+- **N-central Agent**: Supports shell scripts, Perl, PHP, Python, Ruby.
 
 ### Template Structure
 
 ```bash
 #!/usr/bin/env bash
 # =============================================================================
-# Script_Name.sh - Brief description for N-Sight RMM
+# Script_Name.sh - Brief description for N-central RMM
 # =============================================================================
 #
 # SYNOPSIS:
@@ -384,7 +386,7 @@ Policy Structure:
 #     Detailed description including:
 #     - What the script performs
 #     - Prerequisites
-#     - Designed for N-Sight RMM deployment
+#     - Designed for N-central RMM deployment
 #
 # EXIT CODES:
 #     0    = Success (PASS)
@@ -414,7 +416,7 @@ readonly SCRIPT_VERSION="1.0"
 readonly LOG_DIR="/var/log/nsight"
 readonly LOG_FILE="${LOG_DIR}/script_$(date +%Y%m%d_%H%M%S).log"
 
-# Exit codes for N-Sight (use >1000 for proper output display)
+# Exit codes for N-central (use >1000 for proper output display)
 readonly EXIT_SUCCESS=0
 readonly EXIT_WARNING=1001
 readonly EXIT_CRITICAL=1002
@@ -452,7 +454,7 @@ get_distro() {
     fi
 }
 
-# Summary function - keep output concise for N-Sight dashboard
+# Summary function - keep output concise for N-central dashboard
 write_summary() {
     local status="$1"
     local message="$2"
@@ -519,7 +521,7 @@ else
 fi
 ```
 
-### Linux Best Practices for N-Sight
+### Linux Best Practices for N-central
 
 #### Universal Scripts: Fedora + Ubuntu
 
@@ -622,7 +624,7 @@ fi
 ```bash
 #!/usr/bin/env bash
 # =============================================================================
-# Script_Name_mac.sh - Brief description for N-Sight RMM
+# Script_Name_mac.sh - Brief description for N-central RMM
 # =============================================================================
 #
 # SYNOPSIS:
@@ -632,7 +634,7 @@ fi
 #     Detailed description including:
 #     - What the script performs
 #     - Prerequisites
-#     - Designed for N-Sight RMM deployment
+#     - Designed for N-central RMM deployment
 #
 # EXIT CODES:
 #     0    = Success (PASS)
@@ -664,7 +666,7 @@ readonly SCRIPT_VERSION="1.0"
 readonly LOG_DIR="/var/log/nsight"
 readonly LOG_FILE="${LOG_DIR}/script_$(date +%Y%m%d_%H%M%S).log"
 
-# Exit codes for N-Sight (use >1000 for proper output display)
+# Exit codes for N-central (use >1000 for proper output display)
 readonly EXIT_SUCCESS=0
 readonly EXIT_WARNING=1001
 readonly EXIT_CRITICAL=1002
@@ -697,7 +699,7 @@ get_macos_version() {
     sw_vers -productVersion 2>/dev/null || echo "Unknown"
 }
 
-# Summary function - keep output concise for N-Sight dashboard
+# Summary function - keep output concise for N-central dashboard
 write_summary() {
     local status="$1"
     local message="$2"
@@ -742,7 +744,7 @@ For **download → mount → copy to `/Applications`** installers, copy the stru
 | `macos/tasks/Install_Chrome_mac.sh` | DMG with fixed mount name, `find` fallback, Dock never modified |
 | `macos/tasks/Install_GoogleDrive_mac.sh` | Same, plus `curl` retries / resume, optional PKG fallback, per-user `killall Dock` |
 
-**Standard pipeline (idempotent, N-Sight–safe):**
+**Standard pipeline (idempotent, N-central–safe):**
 
 1. **`set -o pipefail`** at the top; **`trap cleanup EXIT`** so the DMG is always unmounted and `/tmp` download removed.
 2. **Constants:** official HTTPS URL, `/tmp/<VendorApp>.dmg`, expected mount point (if known), `APP_NAME`, `INSTALL_PATH="/Applications/${APP_NAME}"`, `CFBundleIdentifier` for verification.
@@ -754,16 +756,16 @@ For **download → mount → copy to `/Applications`** installers, copy the stru
 8. **Install:** `rm -rf` existing `/Applications` copy only when replacing; **`cp -R`** source app to `/Applications/`; **`chown -R root:wheel`**, **`chmod -R 755`**, **`xattr -dr com.apple.quarantine`** on the installed bundle.
 9. **Verify:** bundle exists, **`defaults read`** / PlistBuddy for version, optional **`codesign -v`** on the app.
 10. **User experience (optional):** Dock plist updates under `/Users/*/Library/Preferences/com.apple.dock.plist` with correct **`chown`** back to the user; restart Dock only in a way that matches logged-in users (see Google Drive script for `sudo -u` pattern).
-11. **First output line for failures:** use **`write_summary "CRITICAL"`** / **`OK`** / **`WARNING`** so the dashboard matches N-Sight conventions; exits **`0` / `1001` / `1002`** only (never 1–999).
+11. **First output line for failures:** use **`write_summary "CRITICAL"`** / **`OK`** / **`WARNING`** so the dashboard matches N-central conventions; exits **`0` / `1001` / `1002`** only (never 1–999).
 
-**N-Sight pairing:** add a matching **`macos/checks/Check_<App>_Installed.sh`** and attach this task as the remediation when the check fails.
+**N-central pairing:** add a matching **`macos/checks/Check_<App>_Installed.sh`** and attach this task as the remediation when the check fails.
 
-### N-Sight Monitoring Information (Required in Script Header)
+### N-central Monitoring Information (Required in Script Header)
 
-All macOS installation/remediation scripts **MUST** include the following monitoring information in the script header comments for N-Sight trigger configuration:
+All macOS installation/remediation scripts **MUST** include the following monitoring information in the script header comments for N-central trigger configuration:
 
 ```bash
-#     N-Sight Monitoring:
+#     N-central Monitoring:
 #     - Process Check: <ProcessName>
 #     - OSX Daemon Check: <com.vendor.daemonname>
 #     - LaunchAgent Path: /Library/LaunchAgents/<plist-file>.plist
@@ -835,7 +837,7 @@ fi
 
 ### Dashboard-Friendly Output
 
-N-Sight captures stdout for display. Structure your output for maximum visibility:
+N-central captures stdout for display. Structure your output for maximum visibility:
 
 ```powershell
 # First line is most important (255 char limit in some views)
@@ -880,7 +882,7 @@ echo "$log_entries"
 
 - Default timeout: 60 seconds
 - Maximum timeout: 3,600 seconds (1 hour)
-- Set appropriate timeout when deploying via N-Sight dashboard
+- Set appropriate timeout when deploying via N-central dashboard
 
 ### Timeout Best Practices
 
@@ -966,7 +968,7 @@ Purpose text is each script's own synopsis. `windows/tools/` (consolidated from 
 | `Install_AdobeAcrobatPro.ps1` | Install Adobe Acrobat Pro DC (Windows) via winget. |
 | `Install_AdobeCreativeCloud.ps1` | Installs the Adobe Creative Cloud desktop app (the Creative Cloud “suite” hub; bootstrapper, silent). |
 | `Install_AI_Code_CLIs.ps1` | Install Claude Code, OpenAI Codex, and Google Gemini CLI via winget and npm. |
-| `Install_AI_Stack.ps1` | Silently installs the Windows AI Stack for N-Sight. |
+| `Install_AI_Stack.ps1` | Silently installs the Windows AI Stack for N-central. |
 | `Install_BitdefenderAgent.ps1` | Download and silently install the Bitdefender GravityZone Windows agent (setup downloader). |
 | `Install_Brother_MFC-L5750DW.ps1` | Install and configure Brother MFC-L5750DW network printer. |
 | `Install_Chrome.ps1` | Installs Chrome, makes it the default browser, pins it for new profiles, and blocks Edge updates. |
@@ -983,7 +985,8 @@ Purpose text is each script's own synopsis. `windows/tools/` (consolidated from 
 | `Limit_WindowsUpdate_Bandwidth.ps1` | Cap Windows Update (Delivery Optimization) bandwidth to 1MB/s up and down. |
 | `Optimize-TailscalePerformance.ps1` | Optimizes network performance for Tailscale on Windows endpoints. |
 | `Pin_Onboarding_Apps.ps1` | Public desktop shortcuts and one taskbar pin list for Chrome, Slack, Drive, Twingate, Claude, and ChatGPT. |
-| `Refresh_N-Sight_Agent.ps1` | Refresh N-Sight agent, TakeControl, and background checks. First and last line of defense. |
+| `Refresh_NCentral_Agent.ps1` | Refresh N-central agent, TakeControl, and background checks. |
+| `Refresh_N-Sight_Agent.ps1` | **Deprecated**: refuses to run; use `Refresh_NCentral_Agent.ps1`. |
 | `Register_RebootReminder.ps1` | Register (or remove) a per-user scheduled task that runs Show_RebootReminder.ps1 at logon and every 4 hours. |
 | `Remediate_BitLocker.ps1` | Enable BitLocker on the system drive (C:) and ensure recovery key is backed up and printed. |
 | `Remediate_Disable_BuiltIn_Administrator.ps1` | Disables the built-in local Administrator account (SID ending in -500). |
@@ -1040,7 +1043,7 @@ a script.
 | `Install_Bitdefender_linux.sh` | Unattended GravityZone BEST install (setup_downloader.tar, then ./installer). Ubuntu + Fedora. 0 = installed or already present; 1001 = installer OK but bdsec not active; 1002 = download/extract/installer failure. |
 | `Install_Chrome_linux.sh` | Ensures flatpak + flathub remote, installs com.google.Chrome (system-wide). Pins .desktop + /usr/local/bin wrapper so app drawer / CLI work without re-login.... |
 | `Install_Fleetd_linux.sh` | install and enroll Fleet Desktop agent |
-| `Install_N-Sight_Support_Linux.sh` | Installs requirements for N-Sight RMM support (logging, disk health, SSH). DESCRIPTION: Installs and configures the following for N-Sight RMM monitoring: - r... |
+| `Install_N-Sight_Support_Linux.sh` | **Deprecated**: refuses to run; use `Install_NCentral_Agent_linux.sh`. |
 | `Remediate_Core_Platform_Services.sh` | Install, repair, and add systemd self-heal (restart on failure) for common platform services: cron, cups-browsed, kernel oops reporting, rsyslog, smartmontoo... |
 | `Remediate_Disk_Performance.sh` | Fix disk performance monitoring for N-sight agent. DESCRIPTION: - Installs sysstat, smartmontools, nvme-cli - Enables sysstat collection - Seeds initial perf... |
 | `Remediate_DisplayLink.sh` | Optimize Ubuntu system for DisplayLink dock performance. DESCRIPTION: - Installs TLP and power management tools - Sets power profile to performance - Configu... |
@@ -1060,7 +1063,7 @@ a script.
 
 | Script | Purpose | Exit |
 | --- | --- | --- |
-| `Check_AppleID_Status.sh` | Check if Apple ID is logged in and Find My is active on macOS. Designed for deployment via N-Sight RMM. DESCRIPTION: This script checks the Apple ID login st... | — |
+| `Check_AppleID_Status.sh` | Check if Apple ID is logged in and Find My is active on macOS. Designed for deployment via N-central RMM. DESCRIPTION: This script checks the Apple ID login st... | — |
 | `Check_Bitdefender_EDR_mac.sh` | Bitdefender GravityZone (BEST/EDR) health on macOS: installed, BDLDaemon running, system extensions (Team GUNFMW623Y) activated & enabled. | 0 = OK; 1001 = WARNING (some extensions not enabled); 1002 = CRITICAL (not installed, daemon down, no extension enabled) |
 | `Check_Chrome_Default_Browser.sh` | Checks if Google Chrome is configured as the system default browser on macOS. Verifies URL scheme handlers and file type associations. DESCRIPTION: This moni... | — |
 | `Check_Chrome_Installed.sh` | Checks for Google Chrome installation on macOS and reports: - Installation status (installed/not installed) - Chrome version if installed - Installation path... | — |
@@ -1073,7 +1076,7 @@ a script.
 | `Check_macOS_Security.sh` | Checks critical macOS security settings: - System Integrity Protection (SIP) enabled - Gatekeeper enabled - No unsigned kernel extensions loaded DESCRIPTION:... | — |
 | `Check_Safari_Default_Browser.sh` | Checks if Safari is set as the default browser on macOS. Designed to trigger remediation if Safari is still active/default. DESCRIPTION: This monitoring scri... | — |
 | `Check_Slack_Installed.sh` | Check if Slack is installed on macOS | — |
-| `Check_Slack_Upgrade_Ready.sh` | Check if Slack can be automatically upgraded on macOS. Designed for deployment via N-Sight RMM. DESCRIPTION: Verifies that Slack is installed and can be upgr... | — |
+| `Check_Slack_Upgrade_Ready.sh` | Check if Slack can be automatically upgraded on macOS. Designed for deployment via N-central RMM. DESCRIPTION: Verifies that Slack is installed and can be upgr... | — |
 | `Check_TakeControl_Viewer_Installed.sh` | Checks for Take Control Viewer for RMM installation on macOS and reports: - Installation status (installed/not installed) - Take Control Viewer version if in... | — |
 | `Check_Twingate_Installed.sh` | Checks for Twingate installation on macOS and reports: - Installation status (installed/not installed) - Twingate version if installed - Installation path an... | — |
 
@@ -1091,16 +1094,16 @@ a script.
 | `Install_Slack_mac.sh` | Install Slack for macOS (/Applications) |
 | `Install_Tailscale_mac.sh` | Downloads and installs Tailscale VPN client on macOS for ALL USERS. Specifically designed for macOS 12.x (Monterey) and later. DESCRIPTION: This remediation... |
 | `Refresh_RMM_Agent_mac.sh` | Refresh_RMM_Agent_mac.sh — compatibility wrapper (logic lives in checks/) |
-| `Reinstall_MSP_Anywhere_mac.sh` | Reinstalls the N-Sight MSP Anywhere agent on macOS WITHOUT breaking the current remote terminal/SSH session. Self-copies to /tmp first. DESCRIPTION: Self-rel... |
+| `Reinstall_MSP_Anywhere_mac.sh` | Reinstalls the N-central MSP Anywhere agent on macOS WITHOUT breaking the current remote terminal/SSH session. Self-copies to /tmp first. DESCRIPTION: Self-rel... |
 | `Remediate_Disable_Handoff_mac.sh` | Sets Handoff off for each local user, then verifies preferences. DESCRIPTION: Idempotent: if Handoff is already disabled for all users, exits OK without chan... |
 | `Remediate_Homebrew_Path_mac.sh` | Writes /etc/paths.d/homebrew so path_helper includes Homebrew for all users and typical root/non-interactive sessions. DESCRIPTION: Idempotent: if the file a... |
 | `Remediate_SSH_And_Admin_User_mac.sh` | Enable Remote Login (SSH), create a user with password "1111", and add the user to the admin group (sudo rights). DESCRIPTION: - Enables Remote Login (SSH) v... |
 | `Rename_Hostname_mac.sh` | Rename macOS hostname to a specified name. DESCRIPTION: This script renames the macOS hostname by setting: - ComputerName: The "friendly" name shown in Finde... |
-| `Restart_TakeControl_Agent_mac.sh` | Restarts the N-Sight TakeControl (MSP Anywhere) agent process on macOS WITHOUT reinstalling — preserving all existing macOS TCC permissions (Screen Recording... |
+| `Restart_TakeControl_Agent_mac.sh` | Restarts the N-central TakeControl (MSP Anywhere) agent process on macOS WITHOUT reinstalling — preserving all existing macOS TCC permissions (Screen Recording... |
 | `Run_Onboarding_Tasks_mac.sh` | Sequentially downloads and executes all essential macOS onboarding scripts straight from the repository for a smooth, single-click setup. DESCRIPTION: This i... |
-| `Install_NSight_Agent_mac.sh` | Silent install of the N-able N-Sight Mac agent: downloads the site package, writes/uses settings.ini (Israel SITEID=690373), runs installer -pkg, verifies rmmagentd. Replaces the retired Scalefusion pre-install script. |
+| `Install_NSight_Agent_mac.sh` | **Deprecated**: refuses to run; use `Install_NCentral_Agent_mac.sh`. |
 | `Set_Chrome_Default_Browser_mac.sh` | Sets Google Chrome as the system-wide default browser for HTTP/HTTPS URLs and HTML files on macOS. DESCRIPTION: This script sets Chrome as the default browse... |
-| `Upgrade_Slack_mac.sh` | Upgrade Slack to the latest version on macOS without user interaction. Designed for deployment via N-Sight RMM. DESCRIPTION: Downloads and installs the lates... |
+| `Upgrade_Slack_mac.sh` | Upgrade Slack to the latest version on macOS without user interaction. Designed for deployment via N-central RMM. DESCRIPTION: Downloads and installs the lates... |
 
 ---
 ## Quick Reference Card
@@ -1124,7 +1127,7 @@ a script.
 1001  = Warning  
 1002  = Critical Error
 1003+ = Custom errors
-(1-999 reserved for N-Sight system)
+(1-999 reserved for N-central system)
 ```
 
 ### Output Format
@@ -1159,4 +1162,4 @@ a script.
 
 ---
 
-*Last Updated: September 2026*
+*Last Updated: December 2026*
