@@ -9,8 +9,8 @@
 #     nagent.service to become active.
 #
 # REGISTRATION TOKEN:
-#     Baked in below (expires 2026-12-21). Renew in N-central > Administration >
-#     Defaults > Agent and Probe Settings, replace REGISTRATION_TOKEN and push.
+#     Baked in below. Renew in N-central > Administration > Defaults >
+#     Agent and Probe Settings, replace REGISTRATION_TOKEN and push.
 #     Override without editing:  sudo NCENTRAL_TOKEN=... bash Install_NCentral_Agent_linux.sh
 #
 # EXIT CODES:
@@ -30,7 +30,7 @@
 SERVER_URL="ncod151.n-able.com"
 CUSTOMER_ID="1863"
 CUSTOMER_NAME="110fe1106a5950f5d8172124fb7c8f7481971fcf40fbde9a981c5bc7a33f49fd"   # customer GUID from N-central's installer
-REGISTRATION_TOKEN="a6ce7aad-ce48-ef60-9f78-c372f177e14d"                         # expires 2026-12-21
+REGISTRATION_TOKEN="ac28c54b-b97e-1e5b-643c-c36363cac2ed"
 
 fail() { echo "CRITICAL: $*"; exit 1002; }
 

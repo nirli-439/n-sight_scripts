@@ -7,7 +7,7 @@
     and waits until the "Windows Agent Service" runs. Idempotent: exits OK when the agent already runs,
     starts the service when it is installed but stopped.
 
-    REGISTRATION TOKEN: baked in below (same choice as the macOS and Linux tasks), expires 2026-12-21.
+    REGISTRATION TOKEN: baked in below (same choice as the macOS and Linux tasks).
     Renew in N-central > Administration > Defaults > Agent and Probe Settings, replace it and push.
     Override without editing: $env:NCENTRAL_TOKEN = '...' before running.
 
@@ -23,8 +23,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $ServerURL    = 'ncod151.n-able.com'
 $CustomerID   = '1863'
-$Token        = if ($env:NCENTRAL_TOKEN) { $env:NCENTRAL_TOKEN.Trim() } else { 'a6ce7aad-ce48-ef60-9f78-c372f177e14d' }   # expires 2026-12-21
-$TokenExpires = [datetime]'2026-12-21'
+$Token        = if ($env:NCENTRAL_TOKEN) { $env:NCENTRAL_TOKEN.Trim() } else { 'ac28c54b-b97e-1e5b-643c-c36363cac2ed' }
 $ServiceName  = 'Windows Agent Service'
 $Signer       = 'N-ABLE TECHNOLOGIES'
 $Source       = "https://$ServerURL/download/current/winnt/N-central/WindowsAgentSetup.exe"
@@ -46,10 +45,6 @@ function Wait-Running([int]$Seconds) {
 if ($Token -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
     Write-Host 'CRITICAL: registration token is not a valid GUID'; exit 1002
 }
-if (-not $env:NCENTRAL_TOKEN -and (Get-Date).Date -gt $TokenExpires) {
-    Write-Log "WARNING: the baked-in registration token expired on $($TokenExpires.ToString('yyyy-MM-dd')) - the agent may not register. Renew it in N-central."
-}
-
 # Already installed?
 $svc = Get-Agent
 if ($svc) {

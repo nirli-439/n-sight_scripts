@@ -6,8 +6,8 @@
 # checks it is signed by N-able, hands it the registration settings and waits until the
 # agent daemon runs.
 #
-# REGISTRATION TOKEN: baked in below (same choice as linux/tasks/Install_NCentral_Agent_linux.sh),
-#   expires 2026-12-21. Renew in N-central > Administration > Defaults > Agent and Probe Settings,
+# REGISTRATION TOKEN: baked in below (same choice as linux/tasks/Install_NCentral_Agent_linux.sh).
+#   Renew in N-central > Administration > Defaults > Agent and Probe Settings,
 #   replace REGISTRATION_TOKEN and push. Override without editing:
 #   sudo NCENTRAL_TOKEN=... bash Install_NCentral_Agent_mac.sh
 #
@@ -19,8 +19,7 @@
 SERVER_URL="ncod151.n-able.com"
 CUSTOMER_ID="1863"
 CUSTOMER_NAME="110fe1106a5950f5d8172124fb7c8f7481971fcf40fbde9a981c5bc7a33f49fd"   # customer GUID from N-central's script
-REGISTRATION_TOKEN="${NCENTRAL_TOKEN:-a6ce7aad-ce48-ef60-9f78-c372f177e14d}"     # expires 2026-12-21
-TOKEN_EXPIRES="2026-12-21"
+REGISTRATION_TOKEN="${NCENTRAL_TOKEN:-ac28c54b-b97e-1e5b-643c-c36363cac2ed}"
 BACKUP_URL="https://sis.n-able.com/GenericFiles/NcentralMacAgent/1.15.0.0/Install_N-central_Agent_v1.15.0.542.pkg"
 NABLE_SIGNER="Developer ID Installer: N-able Technologies Inc. (YT3GCGK3Z7)"
 
@@ -41,11 +40,6 @@ wait_running() {   # wait_running SECONDS
 [ "$(id -u)" -eq 0 ] || fail "run as root (sudo bash $0)"
 [[ "$REGISTRATION_TOKEN" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] \
     || fail "registration token is not a valid GUID"
-if [[ -z "${NCENTRAL_TOKEN:-}" && "$(date +%Y-%m-%d)" > "$TOKEN_EXPIRES" ]]; then
-    echo "WARNING: the baked-in registration token expired on $TOKEN_EXPIRES - the agent may not register."
-    echo "         Renew it in N-central and update REGISTRATION_TOKEN in this script."
-fi
-
 # Already installed?
 if [ -f "$AGENT_BIN" ]; then
     if agent_running; then echo "OK: N-central agent already installed and running"; exit 0; fi

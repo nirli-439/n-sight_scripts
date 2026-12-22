@@ -86,7 +86,7 @@ admin) and one summary popup is shown. Logs: `C:\logs\<yyyyMMdd>\`.
 - `windows/tasks/Install_NCentral_Agent.ps1` (menu item 1 since 2026-12-03, replaced N-sight) -
   downloads `WindowsAgentSetup.exe` from `ncod151.n-able.com`, installs only with a valid
   Authenticode signature from N-able Technologies, customer 1863, waits for `Windows Agent Service`.
-  Registration token baked in like the Mac/Linux tasks (**expires 2026-12-21**). The old
+  Registration token baked in like the Mac/Linux tasks; renew and push when it expires. The old
   `Install_NSight_Agent.ps1` stays in the repo for manual use.
 - `windows/tasks/Remove_NSight_Agent.ps1` (optional item 2, migration) - refuses unless the N-central
   `Windows Agent Service` is running (never leaves a PC unmanaged; `NSIGHT_REMOVE_FORCE=1` overrides),
@@ -145,7 +145,7 @@ on its last line, so a cut-off download never runs half a script.
 **N-central agent** (replaced the N-sight agent on Macs, 2026-12-03): `macos/tasks/Install_NCentral_Agent_mac.sh`
 downloads the package from `ncod151.n-able.com` (N-able's public copy as backup), installs only if it
 is signed by N-able (`YT3GCGK3Z7`), registers to customer 1863 and waits for `com.n-central.agent`.
-No question, no ZIP. Registration token is baked in like the Linux task - **expires 2026-12-21**:
+No question, no ZIP. Registration token is baked in like the Linux task; when it expires,
 renew in N-central > Administration > Defaults > Agent and Probe Settings, replace
 `REGISTRATION_TOKEN`, push. Migrating an N-sight Mac: run "N-central agent", check the Mac shows up
 in N-central, then "Remove old N-sight agent".
@@ -248,7 +248,7 @@ arrived, and Activation Lock status.
   onboarding runs `sudo profiles renew -type enrollment` before the queue; the user approves
   "Device Enrollment" in System Settings > General > Device Management. If the Mac is not
   assigned in ABM it says so and continues.
-- N-central agent token (Mac + Linux tasks) expires **2026-12-21** - renew and push before then.
+- N-central agent token (Mac + Linux tasks): renew and push when it expires.
 
 **New Mac added in Jira Assets?** Refresh the map, otherwise onboarding asks for the IA key:
 export the Apple laptops (not Disposed) to the local-only `~/Downloads/mac-onboarding/asset-map.csv`
@@ -297,7 +297,7 @@ by default or by the "all" shortcut.** Use arrows to reach options 11-15:
 12. APT update/upgrade + available firmware updates
 13. Offboard selected inactive local users (**optional/destructive account change**)
 14. Enable SSH (OpenSSH server enabled at boot; existing authentication/host keys/firewall preserved)
-15. N-central agent (N-able `nagent`, Ubuntu x86_64). Registration token is baked into `linux/tasks/Install_NCentral_Agent_linux.sh` (expires **2026-12-21**; renew in N-central and push). Skipped if `nagent` is already running. Manual run: `sudo bash linux/tasks/Install_NCentral_Agent_linux.sh`
+15. N-central agent (N-able `nagent`, Ubuntu x86_64). Registration token is baked into `linux/tasks/Install_NCentral_Agent_linux.sh` (renew in N-central and push when it expires). Skipped if `nagent` is already running. Manual run: `sudo bash linux/tasks/Install_NCentral_Agent_linux.sh`
 
 Installers finish before Chrome, Slack, Antigravity and Workbench launch as the user in an
 existing graphical session. CLI agents are installed/version-checked, not started
