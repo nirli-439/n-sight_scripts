@@ -10,7 +10,7 @@
 #
 # Options: --auto (no menu, run the default selection)  --name IA-123
 #
-# Flow: choose -> ALL questions asked up front (computer name, ADMIN,
+# Flow: choose -> ALL questions asked up front (computer name,
 # REMOVE) -> one sudo prompt (kept alive) -> every task staged + syntax-checked ->
 # tasks run one at a time with a timeout, Mac kept awake -> apps opened as the
 # technician -> final checks + one summary dialog. Log: ~/Library/Logs/Helfy/.
@@ -20,14 +20,14 @@ BASE_URL="${BASE_URL%/}"
 
 # Order follows the Windows USB rules: computer name BEFORE the agent (N-central
 # registers the name), Bitdefender AFTER the agent, tweaks last, removal never by default.
-NAMES=('Create admin mac' 'Computer name (IA-xxx)' 'N-central agent' 'Bitdefender' 'Google Chrome' 'Chrome default browser' 'Google Drive' 'Slack' 'Twingate' 'Homebrew' 'Claude Desktop' 'ChatGPT Desktop' 'Gemini Desktop' 'Figma Desktop' 'Claude Code (CLI)' 'Git setup' '1Password' 'NirTab' 'Mac settings' 'Power on charger' 'Screen lock 15 min' 'Pin apps to Dock' 'Remove old N-sight agent' 'Refresh N-central + TC')
-PATHS=('tools/Create_Admin_User_mac.sh' 'tasks/Rename_Hostname_mac.sh' 'tasks/Install_NCentral_Agent_mac.sh' 'tasks/Install_BitdefenderAgent_mac.sh' 'tasks/Install_Chrome_mac.sh' '' 'tasks/Install_GoogleDrive_mac.sh' 'tasks/Install_Slack_mac.sh' '' '' '' '' '' '' '' '' '' 'tasks/Install_NirTab_mac.sh' 'tasks/Configure_Mac_Defaults_mac.sh' 'tasks/Remediate_Power_mac.sh' 'tasks/Remediate_ScreenLock_Timeout_mac.sh' '' 'tasks/Remove_NSight_Agent_mac.sh' 'tasks/Refresh_NCentral_Mac.sh')
+NAMES=('IT SSH access' 'Computer name (IA-xxx)' 'N-central agent' 'Bitdefender' 'Google Chrome' 'Chrome default browser' 'Google Drive' 'Slack' 'Twingate' 'Homebrew' 'Claude Desktop' 'ChatGPT Desktop' 'Gemini Desktop' 'Figma Desktop' 'Claude Code (CLI)' 'Git setup' '1Password' 'NirTab' 'Mac settings' 'Power on charger' 'Screen lock 15 min' 'Pin apps to Dock' 'Remove old N-sight agent' 'Refresh N-central + TC')
+PATHS=('tasks/Enable_IT_SSH_mac.sh' 'tasks/Rename_Hostname_mac.sh' 'tasks/Install_NCentral_Agent_mac.sh' 'tasks/Install_BitdefenderAgent_mac.sh' 'tasks/Install_Chrome_mac.sh' '' 'tasks/Install_GoogleDrive_mac.sh' 'tasks/Install_Slack_mac.sh' '' '' '' '' '' '' '' '' '' 'tasks/Install_NirTab_mac.sh' 'tasks/Configure_Mac_Defaults_mac.sh' 'tasks/Remediate_Power_mac.sh' 'tasks/Remediate_ScreenLock_Timeout_mac.sh' '' 'tasks/Remove_NSight_Agent_mac.sh' 'tasks/Refresh_NCentral_Mac.sh')
 SELECTED=(1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 0 0 0)
 # Seconds before a hung task is killed and the queue moves on (0 = interactive, no limit).
-TIMEOUTS=(0 120 900 1200 900 150 900 900 900 2400 1200 1200 1200 1200 900 900 1200 600 300 60 60 60 300 300)
+TIMEOUTS=(60 120 900 1200 900 150 900 900 900 2400 1200 1200 1200 1200 900 900 1200 600 300 60 60 60 300 300)
 # GUI apps opened after the whole queue (empty = agent/CLI/settings task).
 APPS=('' '' '' '' '/Applications/Google Chrome.app' '' '/Applications/Google Drive.app' '/Applications/Slack.app' '/Applications/Twingate.app' '' '/Applications/Claude.app' '/Applications/ChatGPT.app' '/Applications/Gemini.app' '/Applications/Figma.app' '' '' '/Applications/1Password.app' '/Applications/NirTab.app' '' '' '' '' '' '')
-I_ADMIN=0 I_NAME=1 I_AGENT=2 I_BREW=9 I_NIRTAB=17 I_REMOVE=22 I_REFRESH=23
+I_NAME=1 I_AGENT=2 I_BREW=9 I_NIRTAB=17 I_REMOVE=22 I_REFRESH=23
 TC_CLEAN=0   # Refresh: also wipe Take Control so N-central reinstalls it (asked up front)
 RESULTS=()
 for ((_i=0; _i<${#NAMES[@]}; _i++)); do
@@ -407,7 +407,6 @@ run_timed() {
 run_task() {
     local index="$1" rc t="${TIMEOUTS[$1]:-900}" task="$WORK/task-$1.sh"
     case "$index" in
-        "$I_ADMIN") sudo /bin/bash "$task"; rc=$? ;;   # interactive: prompts stay in Terminal, not logged
         "$I_NAME")  run_timed "$t" sudo /bin/bash "$task" "$NEW_NAME"; rc=$? ;;
         "$I_AGENT") run_timed "$t" sudo /bin/bash "$task"; rc=$? ;;
         5)  run_timed "$t" set_chrome_default; rc=$? ;;
@@ -491,7 +490,7 @@ final_checks() {
     if nc -z -G 2 127.0.0.1 22 >/dev/null 2>&1 && /usr/bin/sudo -n /bin/bash -c 'grep -qs " helfy-mac-admin$" /Users/*/.ssh/authorized_keys'; then
         echo 'OK   IT SSH access (Remote Login + key)'
     else
-        echo '--   IT SSH access missing (run: Create admin mac)'; ok=0
+        echo '--   IT SSH access missing (run: IT SSH access)'; ok=0
     fi
     tweak_checks || ok=0
     for ((i=0; i<${#NAMES[@]}; i++)); do
@@ -528,8 +527,8 @@ run_selected() {
         count=$((count + 1)); next=''
         for ((j=i+1; j<${#NAMES[@]}; j++)); do [[ ${SELECTED[$j]:-0} != 1 ]] || { next=${NAMES[$j]}; break; }; done
         run_step "$i" "[$count/$total]" "$next"; rc=$?
-        # Plain failures get one automatic retry at the end (not timeouts, the interactive admin step or the removal).
-        if [[ $rc == 1 && $i != "$I_ADMIN" && $i != "$I_REMOVE" && ${RESULTS[$i]} != Timed* ]]; then
+        # Plain failures get one automatic retry at the end (not timeouts or the removal).
+        if [[ $rc == 1 && $i != "$I_REMOVE" && ${RESULTS[$i]} != Timed* ]]; then
             retry+=("$i")
         elif [[ $rc != 0 ]]; then
             failed=1
@@ -625,12 +624,6 @@ collect_inputs() {
             echo "'$NEW_NAME' is not IA-<number> - computer name skipped."
             SELECTED[$I_NAME]=0; RESULTS[$I_NAME]='Skipped - invalid asset key'
         fi
-    fi
-    if [[ ${SELECTED[$I_ADMIN]} == 1 ]]; then
-        printf '\nCreate admin uses a predictable date password and grants passwordless sudo.\n'
-        printf 'Only continue for a trusted technician account; rotate the password immediately.\n'
-        read -r -p 'Type ADMIN to keep it selected (Enter = skip): ' answer || answer=''
-        [[ "$answer" == ADMIN ]] || { SELECTED[$I_ADMIN]=0; RESULTS[$I_ADMIN]='Skipped'; }
     fi
     if [[ ${SELECTED[$I_REMOVE]} == 1 ]] && ! confirm_remove; then
         SELECTED[$I_REMOVE]=0; RESULTS[$I_REMOVE]='Cancelled'

@@ -154,17 +154,17 @@ renew in N-central > Administration > Defaults > Agent and Probe Settings, repla
 in N-central, then "Remove old N-sight agent".
 
 The menu (Up/Down + Space, 1-9, `t` type numbers like `14 21` or `2-5`, `a` all, `n` none,
-Enter runs, `q` quits) asks **every question up front** - asset key, `ADMIN`,
+Enter runs, `q` quits) asks **every question up front** - asset key,
 `REMOVE` - then one sudo password (kept alive) and the rest runs unattended: every task is
 staged and syntax-checked first, runs one at a time with a **timeout** (a hung installer is
 killed and the queue moves on), the Mac is kept awake (`caffeinate`), all output goes to
-`~/Library/Logs/Helfy/onboarding-*.log` (except the interactive admin tool).
+`~/Library/Logs/Helfy/onboarding-*.log`.
 
 Order (same rules as the Windows USB: name before agent, Bitdefender after agent):
 
 | # | Item | Default | Notes |
 |---|---|---|---|
-| 1 | Create admin mac | on | interactive; predictable date password + passwordless sudo, needs `ADMIN`; also turns on Remote Login and adds the IT public SSH key (`helfy-mac-admin`) for later cleanups |
+| 1 | IT SSH access | on | turns on Remote Login and adds the IT public SSH key (`helfy-mac-admin`) to the admin running the setup (`user`); creates no account |
 | 2 | Computer name (IA-xxx) | on | automatic from `macos/assets/mac-asset-map.tsv` (hashed serials, no plain serials); asks only if the serial is not in it |
 | 3 | N-central agent | on | downloaded from our N-central server, N-able signature checked |
 | 4 | Bitdefender | on | after the agent |

@@ -16,8 +16,8 @@ toggle 22; [[ ${SELECTED[22]} == 1 ]]; toggle 22
 final_checks() { echo 'OK   stub'; }
 LOG_FILE=/dev/null
 
-# The IT SSH key in the admin tool must be a valid PUBLIC key.
-sed -n "s/^readonly IT_SSH_PUBKEY='\(.*\)'$/\1/p" Create_Admin_User_mac.sh | ssh-keygen -lf - | grep -q ' helfy-mac-admin (ED25519)$' \
+# The IT SSH key in the onboarding must be a valid PUBLIC key.
+sed -n "s/^readonly IT_SSH_PUBKEY='\(.*\)'$/\1/p" ../tasks/Enable_IT_SSH_mac.sh | ssh-keygen -lf - | grep -q ' helfy-mac-admin (ED25519)$' \
     || { echo 'FAIL: IT SSH public key'; exit 1; }
 
 # A finished task must never be reported as timed out (watcher race); a hung one must.
@@ -41,7 +41,7 @@ run_selected && { echo 'FAIL: failure not propagated'; exit 1; }
 [[ $POPUPS == 1 ]] || { echo 'FAIL: expected one final popup'; exit 1; }
 echo 'PASS failed step retried once, then reported'
 
-# Up-front questions: removal guard, ADMIN guard, invalid asset key, agent skip.
+# Up-front questions: removal guard, no question for SSH access, invalid asset key, agent skip.
 (
     source ./Onboarding_Menu_mac.sh
     SELECTED=(1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1)
@@ -54,7 +54,7 @@ echo 'PASS failed step retried once, then reported'
         NEW_NAME='' ; collect_inputs
         [[ ${SELECTED[1]} == 0 && ${RESULTS[1]} == 'Skipped - invalid asset key' ]] || { echo "FAIL: invalid key ${RESULTS[1]}"; exit 1; }
         [[ ${SELECTED[2]} == 1 ]] || { echo 'FAIL: N-central agent needs no question'; exit 1; }
-        [[ ${SELECTED[0]} == 0 && ${SELECTED[22]} == 0 && ${RESULTS[22]} == Cancelled ]] || { echo 'FAIL: guards'; exit 1; }
+        [[ ${SELECTED[0]} == 1 && ${SELECTED[22]} == 0 && ${RESULTS[22]} == Cancelled ]] || { echo 'FAIL: guards'; exit 1; }
     }
     SELECTED[1]=1; NEW_NAME=''
     printf 'ia-123\n' | { collect_inputs; [[ $NEW_NAME == IA-123 && ${SELECTED[1]} == 1 ]] || { echo 'FAIL: valid key'; exit 1; }; }
