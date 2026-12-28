@@ -20,6 +20,11 @@ LOG_FILE=/dev/null
 sed -n "s/^readonly IT_SSH_PUBKEY='\(.*\)'$/\1/p" Create_Admin_User_mac.sh | ssh-keygen -lf - | grep -q ' helfy-mac-admin (ED25519)$' \
     || { echo 'FAIL: IT SSH public key'; exit 1; }
 
+# A finished task must never be reported as timed out (watcher race); a hung one must.
+( WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+  for _n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do run_timed 30 true || exit 1; done
+  run_timed 1 sleep 5; [[ $? == 124 ]] ) >/dev/null 2>&1 || { echo 'FAIL: run_timed timeout race'; exit 1; }
+
 # Sequential order, failure continuation, one popup after the queue.
 SELECTED=(0 1 0 1 0 0 1 0 1 0 1 1 1 1 1 1 1 1 0 0 0 0 0)
 CALLS=''

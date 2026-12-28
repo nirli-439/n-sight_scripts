@@ -389,7 +389,8 @@ run_timed() {
     pid=$!
     CURRENT_PID=$pid
     if [[ $secs -gt 0 ]]; then
-        ( sleep "$secs"; : > "$mark"; kill_tree "$pid" ) &
+        # "&&": when the task ends first the sleep is killed, and that must not count as a timeout.
+        ( sleep "$secs" && { : > "$mark"; kill_tree "$pid"; } ) &
         watcher=$!
     fi
     wait "$pid" && rc=0 || rc=$?
