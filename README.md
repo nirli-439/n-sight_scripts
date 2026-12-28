@@ -187,7 +187,7 @@ removal. Sign-ins, system/network extension approvals and Full Disk Access stay 
 
 ### Company profiles (pushed by the MDM)
 
-`macos/profiles/Helfy_*.mobileconfig` - upload each one in N-sight > Device Management for Apple > Profiles >
+`macos/profiles/Helfy_*.mobileconfig` - upload each one in N-central > Device Management for Apple > Profiles >
 Upload profile (scope Customer = Israel(Helfy)) and deploy it to all Macs; the MDM installs them silently on enrollment. Rebuild after an
 edit with `python3 -I macos/profiles/build_helfy_profiles.py` (fixed UUIDs, so a re-upload
 replaces the installed profile instead of adding a second one).
@@ -236,6 +236,18 @@ Lock" off in the enrollment/prestage settings. Full Disk Access for Bitdefender:
 profile GravityZone provides for Mac; for N-sight: `build_nsight_ppcc_mobileconfig.sh`.
 The onboarding final checks report MDM enrollment, which of the 4 Helfy profiles
 arrived, and Activation Lock status.
+
+### Checklist: returned Mac to a new employee
+
+1. Match the serial (About This Mac) with Jira: one person can have two Macs. Confirm nothing needs keeping.
+2. Erase: System Settings > General > Transfer or Reset > Erase All Content and Settings.
+3. Setup Assistant: Wi-Fi, no Apple Account, local admin `user`.
+4. Run the onboarding one-liner with `--auto --name IA-xxx`. Over SSH run it inside `screen`: installing
+   Bitdefender/N-central can drop the connection.
+5. Approve the popups at the Mac: Chrome default, Full Disk Access, Take Control, MDM.
+6. Create the employee as a **standard** user, from an admin that has a SecureToken, so they can unlock FileVault.
+7. Final checks must show no `--` lines. Restart, log in once as the employee.
+8. Move the asset to the employee in Jira and settle their old laptop.
 
 ### MDM enrollment (N-central, no wipe needed)
 

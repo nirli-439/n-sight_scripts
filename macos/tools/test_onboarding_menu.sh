@@ -108,4 +108,14 @@ echo 'PASS failed step retried once, then reported'
     chrome_is_default && exit 1
     exit 0
 )
+# Extra admins are reported; root and the technician are not. Bitdefender counts as allowed via EndpointSecurity.
+(
+    source ./Onboarding_Menu_mac.sh
+    id() { echo user; }
+    dscl() { echo 'GroupMembership: root user'; };           [[ -z "$(extra_admins)" ]] || { echo 'FAIL: false extra admin'; exit 1; }
+    dscl() { echo 'GroupMembership: root user ella bob'; };  [[ "$(extra_admins)" == 'ella bob' ]] || { echo 'FAIL: extra admin missed'; exit 1; }
+    tcc_allowed() { [[ $1 == kTCCServiceEndpointSecurityClient ]]; }; bd_fda || { echo 'FAIL: Bitdefender allowed'; exit 1; }
+    tcc_allowed() { return 1; }; bd_fda && { echo 'FAIL: Bitdefender denied'; exit 1; }
+    exit 0
+)
 echo 'PASS: layout, defaults, order, failure continuation, up-front questions, exit codes, timeout kill, staging and Chrome default detection'

@@ -147,7 +147,7 @@ tcc_allowed() {   # tcc_allowed kTCCServiceX REGEX [mdm]
 
 RC_RE='msp ?anywhere|mspa|takecontrol|take ?control|swi|n-able|nable|beanywhere'
 BD_RE='bitdefender|epsecurity|bdldaemon|GUNFMW623Y'   # every Bitdefender component name seen on Macs
-AGENT_RE='n-central|nagent|n-able|nable'
+AGENT_RE='n-central|nagent|n-able|nable|msp-agent-core'
 remote_app_installed() {
     ls -d /Applications/*.app /Library/MSP\ Anywhere* /Library/Application\ Support/MSP\ Anywhere* 2>/dev/null \
         | grep -Eiq 'msp anywhere|take ?control'
@@ -163,7 +163,8 @@ wait_ncentral() {   # right after the install: up to 90 s for the first check-in
 }
 mdm_enrolled() { profiles status -type enrollment 2>/dev/null | grep -q 'MDM enrollment: Yes'; }
 no_ext_waiting() { ! systemextensionsctl list 2>/dev/null | grep -q 'waiting for user'; }
-bd_fda()  { tcc_allowed kTCCServiceSystemPolicyAllFiles "$BD_RE" mdm; [[ $? != 1 ]]; }
+# macOS stores Bitdefender's Full Disk Access as EndpointSecurityClient, not as AllFiles.
+bd_fda()  { tcc_allowed kTCCServiceSystemPolicyAllFiles "$BD_RE" mdm || tcc_allowed kTCCServiceEndpointSecurityClient "$BD_RE"; [[ $? != 1 ]]; }
 agent_fda() { tcc_allowed kTCCServiceSystemPolicyAllFiles "$AGENT_RE" mdm; [[ $? != 1 ]]; }
 rc_screen() { tcc_allowed kTCCServiceScreenCapture "$RC_RE"; [[ $? != 1 ]]; }
 rc_access() { tcc_allowed kTCCServiceAccessibility "$RC_RE" mdm; [[ $? != 1 ]]; }
@@ -191,7 +192,7 @@ No popup? N-central > this device > Settings > Device Management for Apple > Dis
             PERMS_SUMMARY+="Bitdefender Full Disk Access: $r"$'\n'
     fi
     if [[ -d '/Library/N-central Agent' ]] && ! agent_fda; then
-        ask_allow 'N-central agent: Full Disk Access' 'Turn ON the N-central Agent entries in Full Disk Access.' Privacy_AllFiles agent_fda ; r=$(allow_result $?)
+        ask_allow 'N-central agent: Full Disk Access' 'Turn ON the N-central Agent entries in Full Disk Access. Not listed? Click +, press Cmd+Shift+G and add /Library/MspAgent/msp-agent-core' Privacy_AllFiles agent_fda ; r=$(allow_result $?)
             PERMS_SUMMARY+="N-central Full Disk Access: $r"$'\n'
     fi
     if remote_app_installed; then
@@ -442,6 +443,9 @@ run_task() {
 }
 
 # Did the selected tweaks really stick? (reads the live settings, not the task's exit code)
+# Only root and the IT admin running this may be admin; employees are standard users.
+extra_admins() { dscl . -read /Groups/admin GroupMembership 2>/dev/null | tr ' ' '\n' | grep -vxE "GroupMembership:|root|$(id -un)" | tr '\n' ' ' | sed 's/ $//'; }
+
 tweak_checks() {
     local ok=0 ac idle ask
     if [[ ${SELECTED[19]:-0} == 1 ]]; then
@@ -452,6 +456,9 @@ tweak_checks() {
         idle=$(defaults -currentHost read com.apple.screensaver idleTime 2>/dev/null); ask=$(defaults read com.apple.screensaver askForPassword 2>/dev/null)
         if [[ "$idle" =~ ^[0-9]+$ && $idle -gt 0 && $idle -le 900 && "$ask" == 1 ]]; then echo "OK   Screen lock $((idle / 60)) min + password"
         else echo "--   Screen lock not set (idle '${idle:-?}', password '${ask:-?}') - the MDM baseline profile also sets it"; ok=1; fi
+    fi
+    if [[ ${SELECTED[20]:-0} == 1 ]] && sysadminctl -screenLock status 2>&1 | grep -Eq 'delay is [0-9]+ seconds|is off'; then
+        echo '--   Password is not asked at once after the screen locks. Run: sysadminctl -screenLock immediate -password -'; ok=1
     fi
     if [[ ${SELECTED[18]:-0} == 1 ]]; then
         if [[ "$(defaults read NSGlobalDomain AppleShowAllExtensions 2>/dev/null)" == 1 && "$(defaults read com.apple.dock show-recents 2>/dev/null)" == 0 ]]; then
@@ -497,6 +504,9 @@ final_checks() {
     else
         echo '--   IT SSH access missing (run: IT SSH access)'; ok=0
     fi
+    name=$(extra_admins)
+    if [[ -z "$name" ]]; then echo 'OK   No extra admin accounts'
+    else echo "--   Extra admin account(s): $name. Remove with: sudo dseditgroup -o edit -d NAME -t user admin"; ok=0; fi
     tweak_checks || ok=0
     for ((i=0; i<${#NAMES[@]}; i++)); do
         [[ ${SELECTED[$i]:-0} == 1 && -n ${APPS[$i]} ]] || continue
