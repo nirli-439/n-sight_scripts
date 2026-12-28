@@ -166,7 +166,7 @@ Order (same rules as the Windows USB: name before agent, Bitdefender after agent
 |---|---|---|---|
 | 1 | IT SSH access | on | turns on Remote Login and adds the IT public SSH key (`helfy-mac-admin`) to the admin running the setup (`user`); creates no account |
 | 2 | Computer name (IA-xxx) | on | automatic from `macos/assets/mac-asset-map.tsv` (hashed serials, no plain serials); asks only if the serial is not in it |
-| 3 | N-central agent | on | downloaded from our N-central server, N-able signature checked |
+| 3 | N-central agent | on | downloaded from our N-central server, N-able signature checked; also installs N-able's MDM enrollment helper, which the agent fails to download itself |
 | 4 | Bitdefender | on | after the agent |
 | 5-8 | Chrome, Chrome default browser, Google Drive, Slack | on | default browser: macOS asks the user to click "Use Google Chrome" |
 | 9-10 | Twingate, Homebrew | on | Twingate = pinned, hash-checked vendor pkg |
@@ -236,6 +236,13 @@ Lock" off in the enrollment/prestage settings. Full Disk Access for Bitdefender:
 profile GravityZone provides for Mac; for N-sight: `build_nsight_ppcc_mobileconfig.sh`.
 The onboarding final checks report MDM enrollment, which of the 4 Helfy profiles
 arrived, and Activation Lock status.
+
+### MDM enrollment (N-central, no wipe needed)
+
+N-central > device > Settings > Device Management for Apple: turn on the user prompt, Save, Display User
+Prompt Now. On the Mac: Continue, then approve in System Settings > General > Device Management. Apple
+requires a person at the Mac for this. No popup: look for `MDMHelper` in
+`/Library/Logs/N-central Agent/nagent.log` (`grep -a`, the log is treated as binary).
 
 ### Legacy N-sight MDM enrollment (existing enrollments only)
 

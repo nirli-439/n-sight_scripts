@@ -175,6 +175,11 @@ request_permissions() {
     [[ -z "${HELFY_NO_PERMS:-}" ]] || return 0
     local waiting r
     echo; echo 'Checking permissions macOS still wants approved...' | tee -a "$LOG_FILE"
+    if [[ -d /Library/DeviceManagementHelper ]] && ! mdm_enrolled; then
+        ask_allow 'Enroll this Mac in MDM' 'Click Continue in the N-able popup, then approve the profile in System Settings > General > Device Management (admin password).
+No popup? N-central > this device > Settings > Device Management for Apple > Display User Prompt Now.' Profiles mdm_enrolled ; r=$(allow_result $?)
+            PERMS_SUMMARY+="MDM enrollment: $r"$'\n'
+    fi
     waiting=$(systemextensionsctl list 2>/dev/null | awk -F'\t' '/waiting for user/{print $NF}' | sed 's/ (.*//' | sort -u | tr '\n' ',' | sed 's/,$//; s/,/, /g')
     if [[ -n "$waiting" ]]; then
         ask_allow 'Allow system extensions' "Turn ON / Allow: $waiting
@@ -690,7 +695,7 @@ mdm_enroll() {
             notify 'Enrolled in MDM' 'Helfy profiles will arrive in a few minutes'
         fi
     else
-        echo 'MDM: this Mac is not assigned to the Helfy MDM server in Apple Business Manager - assign it there, then re-run.' | tee -a "$LOG_FILE"
+        echo 'MDM: not in Apple Business Manager - N-central shows its own enrollment popup after the agent is installed.' | tee -a "$LOG_FILE"
     fi
     return 0
 }

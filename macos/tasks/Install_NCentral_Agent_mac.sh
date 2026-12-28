@@ -23,6 +23,14 @@ REGISTRATION_TOKEN="${NCENTRAL_TOKEN:-ac28c54b-b97e-1e5b-643c-c36363cac2ed}"
 BACKUP_URL="https://sis.n-able.com/GenericFiles/NcentralMacAgent/1.15.0.0/Install_N-central_Agent_v1.15.0.542.pkg"
 NABLE_SIGNER="Developer ID Installer: N-able Technologies Inc. (YT3GCGK3Z7)"
 
+# MDM enrollment helper (shows the "enroll this Mac" popup). The agent should install it itself, but
+# agent 1.15.0.542 rejects the "HTTP/2 200" answer of its own download server, so no popup ever shows.
+# Same file and version the agent asks for (IA-277, 2026-12-28).
+# ponytail: pinned version; when N-able moves on, take the new URL from "MDMHelper::GetUrl" in nagent.log
+HELPER_URL="https://sis.n-able.com/GenericFiles/DeviceManagementHelper/1.5.1/securityposture_8_setup.pkg"
+HELPER_SHA256="22146fb645bd9a66b2feaea4eb51a2d793014537b6eb527a6891a1648c217671"
+HELPER_BIN="/Library/DeviceManagementHelper/Controller"
+
 AGENT_BIN="/Library/N-central Agent/nagent"
 LABEL="com.n-central.agent"
 PLIST="/Library/LaunchDaemons/com.n-central.agent.plist"
@@ -37,9 +45,26 @@ wait_running() {   # wait_running SECONDS
     agent_running
 }
 
+signed() { pkgutil --check-signature "$1" 2>/dev/null | grep -qF "$NABLE_SIGNER"; }
+install_mdm_helper() {   # never fails the agent install: without it only the MDM popup is missing
+    [ -f "$HELPER_BIN" ] && return 0
+    local pkg; pkg="$(mktemp -d /tmp/ncentral_helper.XXXXXX)/helper.pkg" || return 0
+    if curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 300 -o "$pkg" "$HELPER_URL" \
+        && [ "$(shasum -a 256 "$pkg" | cut -d' ' -f1)" = "$HELPER_SHA256" ] && signed "$pkg" \
+        && installer -pkg "$pkg" -target / >/dev/null && [ -f "$HELPER_BIN" ]; then
+        echo "OK: MDM enrollment helper installed"
+    else
+        echo "WARNING: MDM enrollment helper not installed - N-central cannot show the enrollment popup"
+    fi
+    rm -rf "${pkg%/*}"
+}
+
 [ "$(id -u)" -eq 0 ] || fail "run as root (sudo bash $0)"
 [[ "$REGISTRATION_TOKEN" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] \
     || fail "registration token is not a valid GUID"
+# Before the agent: it reads its enrollment settings once and does not retry until they change.
+install_mdm_helper
+
 # Already installed?
 if [ -f "$AGENT_BIN" ]; then
     if agent_running; then echo "OK: N-central agent already installed and running"; exit 0; fi
@@ -55,7 +80,6 @@ trap 'rm -rf "$WORK"; rm -f "$PARAMS_FILE"' EXIT
 PKG="$WORK/Install_N-central_Agent.pkg"
 
 # Download: our server first (current version), N-able's public copy as backup. Each must be N-able signed.
-signed() { pkgutil --check-signature "$1" 2>/dev/null | grep -qF "$NABLE_SIGNER"; }
 got=''
 for src in "https://$SERVER_URL/download/latest/macosx/N-central/Install_N-central_Agent.pkg" "$BACKUP_URL"; do
     echo "Downloading $src"
