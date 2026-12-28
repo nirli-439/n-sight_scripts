@@ -164,7 +164,7 @@ Order (same rules as the Windows USB: name before agent, Bitdefender after agent
 
 | # | Item | Default | Notes |
 |---|---|---|---|
-| 1 | Create admin mac | on | interactive; predictable date password + passwordless sudo, needs `ADMIN` |
+| 1 | Create admin mac | on | interactive; predictable date password + passwordless sudo, needs `ADMIN`; also turns on Remote Login and adds the IT public SSH key (`helfy-mac-admin`) for later cleanups |
 | 2 | Computer name (IA-xxx) | on | automatic from `macos/assets/mac-asset-map.tsv` (hashed serials, no plain serials); asks only if the serial is not in it |
 | 3 | N-central agent | on | downloaded from our N-central server, N-able signature checked |
 | 4 | Bitdefender | on | after the agent |

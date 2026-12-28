@@ -487,6 +487,11 @@ final_checks() {
     else
         echo 'OK   Activation Lock off'
     fi
+    if nc -z -G 2 127.0.0.1 22 >/dev/null 2>&1 && /usr/bin/sudo -n /bin/bash -c 'grep -qs " helfy-mac-admin$" /Users/*/.ssh/authorized_keys'; then
+        echo 'OK   IT SSH access (Remote Login + key)'
+    else
+        echo '--   IT SSH access missing (run: Create admin mac)'; ok=0
+    fi
     tweak_checks || ok=0
     for ((i=0; i<${#NAMES[@]}; i++)); do
         [[ ${SELECTED[$i]:-0} == 1 && -n ${APPS[$i]} ]] || continue

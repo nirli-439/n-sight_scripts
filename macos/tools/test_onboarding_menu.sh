@@ -16,6 +16,10 @@ toggle 22; [[ ${SELECTED[22]} == 1 ]]; toggle 22
 final_checks() { echo 'OK   stub'; }
 LOG_FILE=/dev/null
 
+# The IT SSH key in the admin tool must be a valid PUBLIC key.
+sed -n "s/^readonly IT_SSH_PUBKEY='\(.*\)'$/\1/p" Create_Admin_User_mac.sh | ssh-keygen -lf - | grep -q ' helfy-mac-admin (ED25519)$' \
+    || { echo 'FAIL: IT SSH public key'; exit 1; }
+
 # Sequential order, failure continuation, one popup after the queue.
 SELECTED=(0 1 0 1 0 0 1 0 1 0 1 1 1 1 1 1 1 1 0 0 0 0 0)
 CALLS=''

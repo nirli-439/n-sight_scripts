@@ -23,6 +23,8 @@
 #        password and grants the new user a SecureToken, so it can unlock
 #        FileVault, install system extensions and approve software updates.
 #     7. Optionally forces a password change at first login.
+#     8. Turns on Remote Login (SSH) and authorizes the IT public key for the
+#        new user, so IT can connect later for cleanup / re-onboarding.
 #
 #     What a script CANNOT grant (Apple requires the user or an MDM profile):
 #     Accessibility, Screen Recording, Full Disk Access and the Cowork
@@ -65,6 +67,9 @@ set -o pipefail
 # CONFIGURATION
 # =============================================================================
 readonly SCRIPT_VERSION="1.0"
+
+# PUBLIC half only. The private key stays on the IT admin's Mac (~/.ssh/helfy_mac_admin).
+readonly IT_SSH_PUBKEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBMSXy7wESZFVX3quRBk5IKN4p3IQxsg7LLQ/L4G6Lhs helfy-mac-admin'
 
 readonly EXIT_SUCCESS=0
 readonly EXIT_WARNING=1001
@@ -223,7 +228,34 @@ if [[ $FORCE_CHANGE -eq 1 ]]; then
         || warn "Could not set newPasswordRequired."
 fi
 
-# --- 6. Verify ---------------------------------------------------------------------
+# --- 6. Remote Login + IT SSH key ------------------------------------------------
+# Written as the new user, so a symlink in the home folder can never redirect a root write.
+if sudo -u "$NEW_USER" -H /bin/bash -c 'cd ~ && umask 077 && mkdir -p .ssh && chmod 700 .ssh &&
+    { grep -qxF "$1" .ssh/authorized_keys 2>/dev/null || printf "%s\n" "$1" >> .ssh/authorized_keys; } &&
+    chmod 600 .ssh/authorized_keys' _ "$IT_SSH_PUBKEY"; then
+    ok "IT SSH key authorized for $NEW_USER"
+else
+    warn "Could not add the IT SSH key for $NEW_USER."
+fi
+# systemsetup needs Full Disk Access for Terminal; launchctl is the fallback.
+if ! nc -z -G 2 127.0.0.1 22 >/dev/null 2>&1; then
+    systemsetup -setremotelogin on >/dev/null 2>&1
+    launchctl enable system/com.openssh.sshd >/dev/null 2>&1
+    launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist >/dev/null 2>&1
+    sleep 2
+fi
+# When Remote Login is limited to chosen users, the new user must be on that list.
+if dseditgroup -o read com.apple.access_ssh >/dev/null 2>&1; then
+    dseditgroup -o edit -a "$NEW_USER" -t user com.apple.access_ssh >/dev/null 2>&1 \
+        || warn "Could not allow $NEW_USER in Remote Login."
+fi
+if nc -z -G 2 127.0.0.1 22 >/dev/null 2>&1; then
+    ok "Remote Login (SSH) is on"
+else
+    warn "Remote Login is OFF - turn it on in System Settings > General > Sharing."
+fi
+
+# --- 7. Verify ---------------------------------------------------------------------
 if sudo -n -l -U "$NEW_USER" 2>/dev/null | grep -q "NOPASSWD: ALL"; then
     ok "Verified: $NEW_USER can run sudo without a password"
 else
