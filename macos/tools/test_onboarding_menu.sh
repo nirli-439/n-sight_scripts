@@ -6,11 +6,11 @@ cd "$(dirname "$0")"
 export HELFY_NO_PERMS=1 HELFY_QUIET=1 HELFY_RETRY_WAIT=0 HELFY_NC_WAIT=0   # no dialogs, banners, sounds or waits in tests
 source ./Onboarding_Menu_mac.sh
 n=${#NAMES[@]}
-[[ $n == 24 && ${#PATHS[@]} == $n && ${#SELECTED[@]} == $n && ${#TIMEOUTS[@]} == $n && ${#APPS[@]} == $n && ${#RESULTS[@]} == $n ]] \
+[[ $n == 25 && ${#PATHS[@]} == $n && ${#SELECTED[@]} == $n && ${#TIMEOUTS[@]} == $n && ${#APPS[@]} == $n && ${#RESULTS[@]} == $n ]] \
     || { echo 'FAIL: item arrays out of sync'; exit 1; }
 [[ "${NAMES[$I_NAME]}" == 'Computer name (IA-xxx)' && "${NAMES[$I_AGENT]}" == 'N-central agent' && "${NAMES[$I_REMOVE]}" == 'Remove old N-sight agent' ]]
 [[ $I_NAME -lt $I_AGENT && $I_AGENT -lt 3 && "${NAMES[3]}" == Bitdefender ]] || { echo 'FAIL: name -> agent -> Bitdefender order'; exit 1; }
-[[ "${SELECTED[*]}" == '1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 0 0 0' ]] || { echo 'FAIL: default selections'; exit 1; }
+[[ "${SELECTED[*]}" == '1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 0 0 0 1' ]] || { echo 'FAIL: default selections'; exit 1; }
 for p in "${PATHS[@]}"; do [[ -z "$p" || -f "../$p" ]] || { echo "FAIL: missing $p"; exit 1; }; done
 toggle 22; [[ ${SELECTED[22]} == 1 ]]; toggle 22
 final_checks() { echo 'OK   stub'; }
@@ -108,6 +108,32 @@ echo 'PASS failed step retried once, then reported'
     chrome_is_default && exit 1
     exit 0
 )
+# Employee: email -> username, bad/own names re-asked, Enter skips, created standard with prompts only.
+(
+    source ./Onboarding_Menu_mac.sh
+    WORK=$(mktemp -d); LOG_FILE=/dev/null
+    trap 'rm -rf "$WORK"' EXIT
+    id() { if [[ $1 == -un ]]; then echo tech; else [[ -f "$WORK/made" ]]; fi; }
+    SELECTED=(); SELECTED[1]=0; SELECTED[22]=0; SELECTED[24]=1
+    collect_inputs < <(printf 'bad name\ntech\nZz.Test-Emp@helfy.co\nZz Test\n') >/dev/null
+    [[ $EMP_USER == zz.test-emp && $EMP_NAME == 'Zz Test' ]] || { echo "FAIL: employee '$EMP_USER' '$EMP_NAME'"; exit 1; }
+    sudo() { echo "$*" >>"$WORK/calls"; [[ $1 != sysadminctl ]] || : >"$WORK/made"; }
+    dscl() { :; }
+    create_employee >/dev/null
+    grep -qx 'sysadminctl -addUser zz.test-emp -fullName Zz Test -shell /bin/zsh -home /Users/zz.test-emp -password - -adminUser tech -adminPassword -' "$WORK/calls" \
+        || { echo 'FAIL: create command'; cat "$WORK/calls"; exit 1; }
+    grep -q -- '-admin ' "$WORK/calls" && { echo 'FAIL: employee created as admin'; exit 1; }
+    : >"$WORK/calls"; create_employee >/dev/null; [[ ! -s "$WORK/calls" ]] || { echo 'FAIL: existing user touched'; exit 1; }
+    EMP_USER=Shared; has_token() { :; }; is_admin() { return 1; }     # /Users/Shared always exists
+    run_task 24 >/dev/null; [[ ${RESULTS[24]} == Done ]] || { echo "FAIL: check ${RESULTS[24]}"; exit 1; }
+    has_token() { return 1; }; run_task 24 >/dev/null && exit 1; [[ ${RESULTS[24]} == Warning* ]] || { echo 'FAIL: no token'; exit 1; }
+    has_token() { :; }; is_admin() { :; }; run_task 24 >/dev/null && exit 1; [[ ${RESULTS[24]} == Warning* ]] || { echo 'FAIL: admin'; exit 1; }
+    rm "$WORK/made"; run_task 24 >/dev/null && exit 1; [[ ${RESULTS[24]} == Failed* ]] || { echo 'FAIL: missing user'; exit 1; }
+    EMP_USER=''; printf '\n' >"$WORK/in"; collect_inputs <"$WORK/in" >/dev/null
+    [[ ${SELECTED[24]} == 0 && ${RESULTS[24]} == Skipped* ]] || { echo 'FAIL: skip'; exit 1; }
+    exit 0
+) || exit 1
+echo 'PASS employee user'
 # Extra admins are reported; root and the technician are not. Bitdefender counts as allowed via EndpointSecurity.
 (
     source ./Onboarding_Menu_mac.sh

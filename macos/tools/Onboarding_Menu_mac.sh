@@ -10,8 +10,9 @@
 #
 # Options: --auto (no menu, run the default selection)  --name IA-123
 #
-# Flow: choose -> ALL questions asked up front (computer name,
-# REMOVE) -> one sudo prompt (kept alive) -> every task staged + syntax-checked ->
+# Flow: choose -> ALL questions asked up front (computer name, employee,
+# REMOVE) -> every task staged + syntax-checked -> one sudo prompt (kept alive) ->
+# employee user created (macOS asks for its passwords) ->
 # tasks run one at a time with a timeout, Mac kept awake -> apps opened as the
 # technician -> final checks + one summary dialog. Log: ~/Library/Logs/Helfy/.
 set -o pipefail
@@ -20,14 +21,15 @@ BASE_URL="${BASE_URL%/}"
 
 # Order follows the Windows USB rules: computer name BEFORE the agent (N-central
 # registers the name), Bitdefender AFTER the agent, tweaks last, removal never by default.
-NAMES=('IT SSH access' 'Computer name (IA-xxx)' 'N-central agent' 'Bitdefender' 'Google Chrome' 'Chrome default browser' 'Google Drive' 'Slack' 'Twingate' 'Homebrew' 'Claude Desktop' 'ChatGPT Desktop' 'Gemini Desktop' 'Figma Desktop' 'Claude Code (CLI)' 'Git setup' '1Password' 'NirTab' 'Mac settings' 'Power on charger' 'Screen lock 15 min' 'Pin apps to Dock' 'Remove old N-sight agent' 'Refresh N-central + TC')
-PATHS=('tasks/Enable_IT_SSH_mac.sh' 'tasks/Rename_Hostname_mac.sh' 'tasks/Install_NCentral_Agent_mac.sh' 'tasks/Install_BitdefenderAgent_mac.sh' 'tasks/Install_Chrome_mac.sh' '' 'tasks/Install_GoogleDrive_mac.sh' 'tasks/Install_Slack_mac.sh' '' '' '' '' '' '' '' '' '' 'tasks/Install_NirTab_mac.sh' 'tasks/Configure_Mac_Defaults_mac.sh' 'tasks/Remediate_Power_mac.sh' 'tasks/Remediate_ScreenLock_Timeout_mac.sh' '' 'tasks/Remove_NSight_Agent_mac.sh' 'tasks/Refresh_NCentral_Mac.sh')
-SELECTED=(1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 0 0 0)
+NAMES=('IT SSH access' 'Computer name (IA-xxx)' 'N-central agent' 'Bitdefender' 'Google Chrome' 'Chrome default browser' 'Google Drive' 'Slack' 'Twingate' 'Homebrew' 'Claude Desktop' 'ChatGPT Desktop' 'Gemini Desktop' 'Figma Desktop' 'Claude Code (CLI)' 'Git setup' '1Password' 'NirTab' 'Mac settings' 'Power on charger' 'Screen lock 15 min' 'Pin apps to Dock' 'Remove old N-sight agent' 'Refresh N-central + TC' 'Employee user')
+PATHS=('tasks/Enable_IT_SSH_mac.sh' 'tasks/Rename_Hostname_mac.sh' 'tasks/Install_NCentral_Agent_mac.sh' 'tasks/Install_BitdefenderAgent_mac.sh' 'tasks/Install_Chrome_mac.sh' '' 'tasks/Install_GoogleDrive_mac.sh' 'tasks/Install_Slack_mac.sh' '' '' '' '' '' '' '' '' '' 'tasks/Install_NirTab_mac.sh' 'tasks/Configure_Mac_Defaults_mac.sh' 'tasks/Remediate_Power_mac.sh' 'tasks/Remediate_ScreenLock_Timeout_mac.sh' '' 'tasks/Remove_NSight_Agent_mac.sh' 'tasks/Refresh_NCentral_Mac.sh' '')
+SELECTED=(1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 0 0 0 1)
 # Seconds before a hung task is killed and the queue moves on (0 = interactive, no limit).
-TIMEOUTS=(60 120 900 1200 900 150 900 900 900 2400 1200 1200 1200 1200 900 900 1200 600 300 60 60 60 300 300)
+TIMEOUTS=(60 120 900 1200 900 150 900 900 900 2400 1200 1200 1200 1200 900 900 1200 600 300 60 60 60 300 300 60)
 # GUI apps opened after the whole queue (empty = agent/CLI/settings task).
-APPS=('' '' '' '' '/Applications/Google Chrome.app' '' '/Applications/Google Drive.app' '/Applications/Slack.app' '/Applications/Twingate.app' '' '/Applications/Claude.app' '/Applications/ChatGPT.app' '/Applications/Gemini.app' '/Applications/Figma.app' '' '' '/Applications/1Password.app' '/Applications/NirTab.app' '' '' '' '' '' '')
-I_NAME=1 I_AGENT=2 I_BREW=9 I_NIRTAB=17 I_REMOVE=22 I_REFRESH=23
+APPS=('' '' '' '' '/Applications/Google Chrome.app' '' '/Applications/Google Drive.app' '/Applications/Slack.app' '/Applications/Twingate.app' '' '/Applications/Claude.app' '/Applications/ChatGPT.app' '/Applications/Gemini.app' '/Applications/Figma.app' '' '' '/Applications/1Password.app' '/Applications/NirTab.app' '' '' '' '' '' '' '')
+I_NAME=1 I_AGENT=2 I_BREW=9 I_NIRTAB=17 I_REMOVE=22 I_REFRESH=23 I_EMP=24
+EMP_USER='' EMP_NAME=''
 TC_CLEAN=0   # Refresh: also wipe Take Control so N-central reinstalls it (asked up front)
 RESULTS=()
 for ((_i=0; _i<${#NAMES[@]}; _i++)); do
@@ -378,6 +380,46 @@ pin_dock() {
     return 0
 }
 
+# ---------------------------------------------------------------- employee user
+has_token() { sysadminctl -secureTokenStatus "$1" 2>&1 | grep -q ENABLED; }
+is_admin()  { dseditgroup -o checkmember -m "$1" admin >/dev/null 2>&1; }
+
+# Standard (never admin) local user. Runs in the foreground BEFORE the queue, because macOS
+# itself asks for the passwords ("-"): they never reach the arguments, the log or this repo.
+# First in line also means the per-user tasks (Mac settings, screen lock) cover the new home.
+create_employee() {
+    local tech n; tech=$(id -un)
+    if id "$EMP_USER" >/dev/null 2>&1; then
+        echo "User $EMP_USER already exists - not changed." | tee -a "$LOG_FILE"; return 0
+    fi
+    printf '\nCreating employee user %s (%s), standard user.\n' "$EMP_USER" "$EMP_NAME" | tee -a "$LOG_FILE"
+    echo "macOS asks for: a TEMPORARY password for $EMP_USER, and the password of YOUR account ($tech)."
+    for n in 1 2 3; do
+        # -adminUser gives the SecureToken: without it the employee cannot unlock FileVault at startup.
+        ( umask 022; sudo sysadminctl -addUser "$EMP_USER" -fullName "$EMP_NAME" -shell /bin/zsh \
+            -home "/Users/$EMP_USER" -password - -adminUser "$tech" -adminPassword - )
+        id "$EMP_USER" >/dev/null 2>&1 && break
+        echo "User was not created (attempt $n of 3)."
+    done
+    id "$EMP_USER" >/dev/null 2>&1 || return 1
+    [[ -d "/Users/$EMP_USER" ]] || ( umask 022; sudo /usr/sbin/createhomedir -c -u "$EMP_USER" >/dev/null 2>&1 )
+    echo "Type the temporary password of $EMP_USER once more to check it:"
+    if dscl . -authonly "$EMP_USER"; then echo 'Password OK'
+    else echo "Password did NOT match. Reset it in System Settings > Users & Groups before handing over."; fi
+    # After the check: an expired password would fail it.
+    sudo pwpolicy -u "$EMP_USER" -setpolicy 'newPasswordRequired=1' >/dev/null 2>&1 \
+        || echo 'Could not force a password change at first login.' | tee -a "$LOG_FILE"
+}
+
+# The queue step only reports what is really on the Mac.
+check_employee() {
+    id "$EMP_USER" >/dev/null 2>&1 || { echo "User $EMP_USER was not created."; return 1; }
+    if is_admin "$EMP_USER"; then echo "$EMP_USER is an ADMIN - employees must be standard users."; return 233; fi
+    [[ -d "/Users/$EMP_USER" ]] || { echo "No home folder yet - macOS builds it at first login."; return 233; }
+    has_token "$EMP_USER" || { echo "$EMP_USER has no SecureToken: cannot unlock FileVault at startup. Run: sudo sysadminctl -secureTokenOn $EMP_USER -password - -adminUser $(id -un) -adminPassword -"; return 233; }
+    echo "$EMP_USER: standard user, home folder, SecureToken OK"
+}
+
 # ---------------------------------------------------------------- runner
 kill_tree() {
     local child
@@ -426,6 +468,7 @@ run_task() {
         15) run_timed "$t" setup_git; rc=$? ;;
         16) run_timed "$t" install_desktop 1password; rc=$? ;;
         21) run_timed "$t" pin_dock; rc=$? ;;
+        "$I_EMP") run_timed "$t" check_employee; rc=$? ;;
         "$I_REMOVE") run_timed "$t" sudo /bin/bash "$task" --no-popup; rc=$? ;;
         "$I_REFRESH") if [[ $TC_CLEAN == 1 ]]; then run_timed "$t" sudo /bin/bash "$task" --clean-take-control; else run_timed "$t" sudo /bin/bash "$task"; fi; rc=$? ;;
         *)  run_timed "$t" sudo /bin/bash "$task"; rc=$? ;;
@@ -640,6 +683,22 @@ collect_inputs() {
             SELECTED[$I_NAME]=0; RESULTS[$I_NAME]='Skipped - invalid asset key'
         fi
     fi
+    if [[ ${SELECTED[$I_EMP]:-0} == 1 ]]; then
+        while [[ -z "$EMP_USER" ]]; do
+            printf '\n'
+            read -r -p 'Employee work email or username [Enter = skip]: ' answer || answer=''
+            [[ -n "$answer" ]] || break
+            answer=$(printf '%s' "${answer%%@*}" | tr '[:upper:]' '[:lower:]')
+            if [[ ! "$answer" =~ ^[a-z][a-z0-9._-]{0,30}$ ]]; then echo 'Use English letters, digits, . - or _ (max 31).'; continue; fi
+            if [[ "$answer" == "$(id -un)" ]]; then echo 'That is the account you are using now. Type the employee.'; continue; fi
+            if ! id "$answer" >/dev/null 2>&1; then
+                if [[ -e "/Users/$answer" ]]; then echo "Folder /Users/$answer already exists without a user. Pick another name."; continue; fi
+                read -r -p "Full name [$answer]: " EMP_NAME || EMP_NAME=''
+            fi
+            EMP_USER=$answer; EMP_NAME=${EMP_NAME:-$answer}
+        done
+        if [[ -z "$EMP_USER" ]]; then SELECTED[$I_EMP]=0; RESULTS[$I_EMP]='Skipped - no name'; fi
+    fi
     if [[ ${SELECTED[$I_REMOVE]} == 1 ]] && ! confirm_remove; then
         SELECTED[$I_REMOVE]=0; RESULTS[$I_REMOVE]='Cancelled'
     fi
@@ -689,8 +748,11 @@ run_queue() {
         popup 'Not started' 'Administrator authentication failed. Nothing was changed.'
         return 1
     fi
+    [[ ${SELECTED[$I_EMP]:-0} != 1 ]] || create_employee
     mdm_enroll
     run_selected
+    local rc=$?; EMP_USER='' EMP_NAME=''   # the next run from the menu asks again
+    return $rc
 }
 
 # Already-set-up Mac that is assigned to the MDM in Apple Business Manager: ask macOS to

@@ -179,6 +179,7 @@ Order (same rules as the Windows USB: name before agent, Bitdefender after agent
 | 22 | Pin apps to Dock | off | as the user (never root), plist backed up, existing pins kept |
 | 23 | Remove old N-sight agent | off | never in "all", needs `REMOVE`, keeps Take Control; after N-central is in |
 | 24 | Refresh N-central + TC | off | never in "all"; `Refresh_NCentral_Mac.sh` for "Take Control does not start": restarts agent + Take Control daemons and user agents, shows server, MDM status/renew, agent log, checks both run. Type `WIPE` to also remove Take Control so N-central reinstalls it (untick "Install Take Control" in the device's Remote Control Settings first, tick again after) |
+| 25 | Employee user | on | asks work email/username + full name (Enter = skip); created before the queue so the per-user settings cover it. Standard user, SecureToken (FileVault unlock), password change at first login. macOS itself asks for the passwords; an existing user is not changed |
 
 At the end: successfully installed GUI apps are opened as the technician, then **final
 checks** (IA name, agent running, Bitdefender running, FileVault, selected apps present)
