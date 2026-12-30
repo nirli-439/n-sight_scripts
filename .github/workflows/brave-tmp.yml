@@ -13,7 +13,7 @@ jobs:
           $inst = (Get-Item "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\*\Installer").FullName
           "SYS files: $((Get-ChildItem $inst).Name -join ', ')"
           $arc = (Get-ChildItem $inst -Filter *.7z | Select-Object -First 1).FullName
-          $p = Start-Process "$inst\setup.exe" -ArgumentList "--install-archive=`"$arc`" --system-level --do-not-launch-chrome" -PassThru
+          $p = Start-Process "$inst\setup.exe" -ArgumentList "--uncompressed-archive=`"$arc`" --system-level --do-not-launch-chrome" -PassThru
           $null = $p.Handle; $null = $p.WaitForExit(180000); Start-Sleep 5
           "SYS setup exit $($p.ExitCode); installed: $(Test-Path $exe)"
           "SYS user copy: $(Test-Path "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe")"
