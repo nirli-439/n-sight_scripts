@@ -1,0 +1,25 @@
+name: brave-tmp
+on: {push: {branches: [brave-tmp]}}
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          choco install brave -y --no-progress | Select-Object -Last 5
+          $exe = Get-Item "$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe", "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe" -ErrorAction SilentlyContinue
+          if (-not $exe) { throw 'Brave did not install' }
+          "INSTALLED $($exe.FullName)"
+          $fake = 'C:\Users\bob\AppData\Local\BraveSoftware\Brave-Browser\Application'
+          foreach ($run in 1, 2) {
+            if ($run -eq 2) { New-Item $fake -ItemType Directory -Force | Out-Null; Set-Content "$fake\brave.exe" x }
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            powershell -NoProfile -ExecutionPolicy Bypass -File windows/tasks/Remove_Windows_Consumer_Bloat.ps1
+            "RUN$run exit $LASTEXITCODE in $([int]$sw.Elapsed.TotalSeconds)s"
+            "RUN$run brave.exe present: $(Test-Path $exe.FullName)"
+          }
+          $u = Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -like 'Brave*'
+          "UNINSTALL ENTRIES: $(@($u).Count)"
+          exit 0
