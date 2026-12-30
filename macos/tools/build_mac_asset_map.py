@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Build macos/assets/mac-asset-map.tsv (hashed serial -> Jira Assets IA key) for the public repo.
+"""Build the public hashed serial -> Jira Assets IA key maps used by the onboarding menus.
 
     python3 -I macos/tools/build_mac_asset_map.py ~/Downloads/mac-onboarding/asset-map.csv
+    python3 -I macos/tools/build_mac_asset_map.py ~/Downloads/win11-usb-build/asset-map.csv windows
+
+macOS -> macos/assets/mac-asset-map.tsv, windows -> windows/assets/win-asset-map.tsv (salt "helfy-win:").
 
 Input (LOCAL ONLY, never commit): CSV `Serial,AssetKey` of the Mac laptops in Jira Assets
 (IT Assets schema 2, objectType "Laptops", vendor Apple, not Disposed).
@@ -15,8 +18,10 @@ import os
 import re
 import sys
 
-SALT = "helfy-mac:"
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "mac-asset-map.tsv")
+WIN = sys.argv[2:] == ["windows"]
+SALT = "helfy-win:" if WIN else "helfy-mac:"
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                   "windows/assets/win-asset-map.tsv" if WIN else "macos/assets/mac-asset-map.tsv")
 
 
 def key(serial):
@@ -38,10 +43,10 @@ def main(path):
             rows.append((key(serial), asset))
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w") as f:
-        f.write("# sha256('helfy-mac:'+SERIAL)\tIA key - built by macos/tools/build_mac_asset_map.py\n")
+        f.write(f"# sha256('{SALT}'+SERIAL)\tIA key - built by macos/tools/build_mac_asset_map.py\n")
         for h, a in sorted(set(rows), key=lambda x: x[1]):
             f.write(f"{h}\t{a}\n")
-    print(f"{len(set(rows))} Macs -> {os.path.normpath(OUT)}")
+    print(f"{len(set(rows))} laptops -> {os.path.normpath(OUT)}")
 
 
 if __name__ == "__main__":

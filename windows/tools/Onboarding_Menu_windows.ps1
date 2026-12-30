@@ -5,7 +5,8 @@
 # Or double-click windows/tools/Onboarding_Menu_windows.cmd
 #
 # N-central agent is downloaded from our N-central server by its task (nothing to prepare).
-# No choosing: it shows what will run, Enter starts it (optional items are skipped).
+# Enter starts the ticked items; type numbers first to tick/untick (e.g. 3 7 10-12).
+# Computer name = Jira Assets key (IA-xxx) by BIOS serial, same as the Windows USB (windows/assets/win-asset-map.tsv).
 # Every task is downloaded fresh from the repo (cache-busted), checked for syntax, then run
 # one at a time with a timeout - a hung installer is killed and the menu moves on.
 
@@ -44,10 +45,11 @@ function New-Item2 { param($Name, $Script, $Timeout, $On = $true, $Launch = $nul
     [pscustomobject]@{ Name = $Name; Script = $Script; Timeout = $Timeout; Selected = $On; Result = $(if ($On) { 'Ready' } else { 'Optional' }); Launch = $Launch; Ok = $false }
 }
 
-# Order matters: agent first (machine shows up in N-central), removals before installs, tweaks/pins last.
+# Order matters: name before agent (N-central registers the PC under it), N-sight out after N-central, removals before installs, tweaks/pins last.
 $Items = @(
+    (New-Item2 'Computer name (IA-xxx)'    'tasks/Rename_Computer.ps1'                   60)
     (New-Item2 'N-central agent'           'tasks/Install_NCentral_Agent.ps1'            900)
-    (New-Item2 'Remove old N-sight agent'  'tasks/Remove_NSight_Agent.ps1'               900  $false)
+    (New-Item2 'Remove old N-sight agent'  'tasks/Remove_NSight_Agent.ps1'               900)
     (New-Item2 'Remove McAfee'             'tasks/Remove_McAfee.ps1'                     600)
     (New-Item2 'Remove consumer bloat'     'tasks/Remove_Windows_Consumer_Bloat.ps1'     600)
     (New-Item2 'Remove OneDrive'           'tasks/Remove_OneDrive.ps1'                   180)
@@ -76,14 +78,62 @@ function Show-Menu {
     Clear-Host
     Write-Host "Windows onboarding - $env:COMPUTERNAME" -ForegroundColor Cyan
     Write-Host ''
-    $sel = @($Items | Where-Object Selected)
-    for ($i = 0; $i -lt $sel.Count; $i++) {
-        $it = $sel[$i]
+    for ($i = 0; $i -lt $Items.Count; $i++) {
+        $it = $Items[$i]
         $color = switch -Wildcard ($it.Result) { 'Done*' { 'Green' } 'Warning*' { 'Yellow' } 'Failed*' { 'Red' } 'Timed*' { 'Red' } default { 'Gray' } }
-        Write-Host ('{0,2}. {1,-26}' -f ($i + 1), $it.Name) -NoNewline
+        Write-Host ('{0,2}. [{1}] {2,-26}' -f ($i + 1), $(if ($it.Selected) { 'x' } else { ' ' }), $it.Name) -NoNewline
         Write-Host $it.Result -ForegroundColor $color
     }
     Write-Host ''
+}
+
+# '3 7 10-12' ticks/unticks those items, 'a' = all, 'n' = none. Anything else is ignored.
+function Switch-Items { param([string]$Line)
+    foreach ($t in ($Line -split '[\s,]+')) {
+        if ($t -in 'a', 'n') { foreach ($it in $Items) { $it.Selected = ($t -eq 'a') } }
+        elseif ($t -match '^(\d{1,2})(?:-(\d{1,2}))?$') {
+            $from = [int]$Matches[1]; $to = if ($Matches[2]) { [int]$Matches[2] } else { $from }
+            for ($k = $from; $k -le $to; $k++) {
+                if ($k -ge 1 -and $k -le $Items.Count) { $Items[$k - 1].Selected = -not $Items[$k - 1].Selected }
+            }
+        }
+    }
+}
+
+# IA key for a serial from the hashed map (sha256 of 'helfy-win:' + serial; the public file holds no serials).
+function Find-AssetKey { param([string]$Serial, [string]$Map)
+    if (-not $Serial) { return }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $hash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes("helfy-win:$Serial"))).Replace('-', '').ToLower()
+    if ($Map -match "(?m)^$hash\t(IA-\d+)\r?$") { $Matches[1] }
+}
+
+# Serial not in the map: ask. Enter = keep an IA- name, else HELFY-<serial> (same fallback as the USB).
+function Read-AssetKey {
+    $default = if ($env:COMPUTERNAME -match '^IA-\d+$') { $env:COMPUTERNAME }
+               elseif ($Serial -and $Serial -notmatch '^(TOBEFILLED|DEFAULT|SYSTEMSERIAL|0+$|NONE)') { $n = "HELFY-$Serial"; $n.Substring(0, [Math]::Min(15, $n.Length)) }
+               else { $env:COMPUTERNAME }
+    Write-Host "`nSerial '$Serial' was not found in the asset map (new in Jira, or the map did not download)." -ForegroundColor Yellow
+    while ($true) {
+        $a = "$(Read-Host "Asset key, e.g. IA-123 [Enter = $default]")".Trim().ToUpper()
+        if (-not $a) { return $default }
+        if ($a -match '^IA-\d{1,12}$') { return $a }
+        Write-Host 'Must look like IA-123.' -ForegroundColor Red
+    }
+}
+
+# A new name is only active after a restart, and N-central should register the PC under it.
+# Offers the restart and re-opens this menu at the next admin sign-in. $true = restarting.
+function Invoke-RenameRestart {
+    if (Get-Service -Name 'Windows Agent Service' -ErrorAction SilentlyContinue) { return $false }
+    Write-Host "`nRestart now so N-central registers this PC as $($env:NEW_HOSTNAME)? Save open work first." -ForegroundColor Yellow
+    if ("$(Read-Host 'The menu opens again after sign-in [Enter = restart, s = skip]')".Trim()) { return $false }
+    $cmd = "powershell -NoProfile -ExecutionPolicy Bypass -Command `"while(!`$s){try{`$s=irm '$SelfUrl'}catch{sleep 5}};iex `$s`""
+    try {
+        Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name HelfyOnboarding -Value $cmd -ErrorAction Stop
+        Restart-Computer -Force -ErrorAction Stop
+        return $true
+    } catch { Write-Host "Restart failed: $($_.Exception.Message)" -ForegroundColor Red; return $false }
 }
 
 function Get-RemoteScript { param([string]$RelPath, [string]$Dest)
@@ -169,6 +219,10 @@ function Invoke-Selected {
         else                    { $it.Result = "Failed (exit $code)"; $it.Ok = $false }
         Write-Host "$($it.Name): $($it.Result)"
         Write-Log "$($it.Name): $($it.Result)"
+        if ($it.Script -like '*Rename_Computer.ps1' -and $it.Ok -and $env:NEW_HOSTNAME -ne $env:COMPUTERNAME) {
+            $it.Result = "Done - $($env:NEW_HOSTNAME) after restart"
+            if (($sel.Script -like '*Install_NCentral_Agent.ps1') -and (Invoke-RenameRestart)) { Write-Log 'Restarting for the new name'; return }
+        }
     }
 
     # Open the work apps once, after all installs.
@@ -189,9 +243,18 @@ function Invoke-Selected {
 # --- Main loop ---
 Write-Log "Onboarding menu started on $env:COMPUTERNAME from $BaseUrl"
 try {
-    Show-Menu
-    Write-Host 'Press Enter to start (or close this window to cancel)' -ForegroundColor Cyan
-    [void](Read-Host)
+    $Serial = ("$((Get-CimInstance Win32_BIOS -ErrorAction SilentlyContinue).SerialNumber)" -replace '[^A-Za-z0-9]', '').ToUpper()
+    $map = try { Invoke-RestMethod "$BaseUrl/windows/assets/win-asset-map.tsv?v=$([guid]::NewGuid())" -TimeoutSec 60 } catch { Write-Log "Asset map: $($_.Exception.Message)" }
+    $env:NEW_HOSTNAME = Find-AssetKey $Serial $map
+    $Items[0].Result = if ($env:NEW_HOSTNAME) { "$($env:NEW_HOSTNAME) (from Jira)" } else { 'serial not in map - will ask' }
+    while ($true) {
+        Show-Menu
+        Write-Host 'Enter = start | numbers = tick/untick (e.g. 3 7 10-12) | a = all | n = none | q = quit' -ForegroundColor Cyan
+        $line = "$(Read-Host)".Trim()
+        if ($line -eq 'q') { return }
+        if ($line) { Switch-Items $line } elseif ($Items | Where-Object Selected) { break }
+    }
+    if ($Items[0].Selected -and -not $env:NEW_HOSTNAME) { $env:NEW_HOSTNAME = Read-AssetKey }
     Invoke-Selected
     Show-Menu
     Write-Host "Finished. Log: $LogFile  - press Enter to close" -ForegroundColor Cyan

@@ -14,7 +14,7 @@
     Exit 0 = removed / was not installed, 1001 = uninstaller ran but parts remain, 1002 = refused or failed.
 .EXECUTION
     powershell -NoProfile -ExecutionPolicy Bypass -File .\Remove_NSight_Agent.ps1
-    Onboarding menu item "Remove old N-sight agent" (optional; windows/tools/Onboarding_Menu_windows.ps1)
+    Onboarding menu item "Remove old N-sight agent" (on by default; windows/tools/Onboarding_Menu_windows.ps1)
 #>
 #Requires -RunAsAdministrator
 $ErrorActionPreference = 'Continue'
@@ -53,7 +53,7 @@ $nc = Get-Service -Name $NCentralService -ErrorAction SilentlyContinue
 if (-not ($nc -and $nc.Status -eq 'Running')) {
     if ($env:NSIGHT_REMOVE_FORCE -eq '1') { Write-Log 'WARNING: N-central agent is not running - removing N-sight anyway (NSIGHT_REMOVE_FORCE=1)' }
     else {
-        Write-Log "CRITICAL: N-central agent ('$NCentralService') is not running. Install N-central first (menu item 1), check the PC shows up in N-central, then run this again."
+        Write-Log "CRITICAL: N-central agent ('$NCentralService') is not running. Install N-central first (menu item 2), check the PC shows up in N-central, then run this again."
         exit 1002
     }
 } else { Write-Log 'N-central agent is running - safe to remove N-sight' }

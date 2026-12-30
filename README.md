@@ -75,7 +75,8 @@ Before pushing a Windows installer change, run `python3 -I windows/tools/test_po
 irm https://raw.githubusercontent.com/nirli-439/n-sight_scripts/main/windows/tools/Onboarding_Menu_windows.ps1 | iex
 ```
 
-No choosing: it lists what will run, **Enter** starts it (optional items are skipped). Order: N-central agent, remove old N-sight agent (optional), remove McAfee,
+**Enter** starts the ticked items; type numbers first to tick/untick (`3 7 10-12`, `a` all, `n` none, `q` quit).
+Order: computer name, N-central agent, remove old N-sight agent, remove McAfee,
 remove consumer bloat, remove OneDrive, Bitdefender, Chrome, Chrome default browser,
 Google Drive, Slack, Twingate, GCPW, Claude Desktop, Figma Desktop, Claude Code + AI CLIs (optional),
 speed & focus tweaks, hibernate/lid, screen lock, pin desktop apps, OpenSSH (optional).
@@ -85,13 +86,18 @@ runs, then run one at a time with a per-task timeout (a hung installer is killed
 moves on). At the end Chrome, Slack, Claude and Figma are opened as the signed-in user (not as
 admin) and one summary popup is shown. Logs: `C:\logs\<yyyyMMdd>\`.
 
-- `windows/tasks/Install_NCentral_Agent.ps1` (menu item 1 since 2026-12-03, replaced N-sight) -
+- **Computer name** (item 1) = Jira Assets key `IA-xxx`, looked up by BIOS serial in
+  `windows/assets/win-asset-map.tsv` (hashed serials). Not in the map: it asks; Enter keeps an existing
+  `IA-` name, else `HELFY-<serial>`. If N-central is not installed yet, it offers a restart first so the PC
+  registers under the new name, and the menu opens again after sign-in (default ticks). New laptop in Jira:
+  `python3 -I macos/tools/build_mac_asset_map.py ~/Downloads/win11-usb-build/asset-map.csv windows`, commit, push.
+- `windows/tasks/Install_NCentral_Agent.ps1` (menu item 2, replaced N-sight) -
   downloads `WindowsAgentSetup.exe` from `ncod151.n-able.com`, installs only with a valid
   Authenticode signature from N-able Technologies, customer 1863, waits for `Windows Agent Service`.
   Registration token baked in like the Mac/Linux tasks; renew and push when it expires.
   `Install_NSight_Agent.ps1` is a deprecated stub and refuses to install N-sight.
   `Refresh_NCentral_Agent.ps1` replaces the deprecated N-sight refresh task.
-- `windows/tasks/Remove_NSight_Agent.ps1` (optional item 2, migration) - refuses unless the N-central
+- `windows/tasks/Remove_NSight_Agent.ps1` (item 3, on by default; does nothing if N-sight is absent) - refuses unless the N-central
   `Windows Agent Service` is running (never leaves a PC unmanaged; `NSIGHT_REMOVE_FORCE=1` overrides),
   then runs the "Advanced Monitoring Agent" uninstaller silently and checks service + `winagent.exe` are gone.
   Never touches the N-central "Windows Agent", Take Control or Bitdefender. Afterwards delete the device

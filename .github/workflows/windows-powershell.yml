@@ -18,6 +18,9 @@ jobs:
       - name: Bitdefender regression test
         shell: pwsh
         run: python -I windows/tools/test_powershell_compat.py
+      - name: Onboarding menu test (mocked, Windows PowerShell 5.1)
+        shell: powershell
+        run: ./windows/tools/test_onboarding_menu.ps1
       - name: Reject PowerShell 5.1 encoding/parser regressions in changed scripts
         shell: pwsh
         run: |
