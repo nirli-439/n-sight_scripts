@@ -7,15 +7,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - shell: powershell
-        env: {GH_TOKEN: "${{ github.token }}"}
         run: |
-          gh release download -R brave/brave-browser -p BraveBrowserStandaloneSetup.exe
-          $a = '/silent /install "appguid={AFE6A462-C574-4B8A-AF43-4CC60DF4563B}&appname=Brave-Browser&needsadmin=True&lang=en"'
-          $p = Start-Process .\BraveBrowserStandaloneSetup.exe -ArgumentList $a -PassThru
-          $null = $p.WaitForExit(300000); Start-Sleep 10
+          choco install brave -y --no-progress | Select-Object -Last 2
           $exe = "$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe"
-          "SYS installed: $(Test-Path $exe)"
+          $inst = (Get-Item "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\*\Installer").FullName
+          "SYS files: $((Get-ChildItem $inst).Name -join ', ')"
+          $arc = (Get-ChildItem $inst -Filter *.7z | Select-Object -First 1).FullName
+          $p = Start-Process "$inst\setup.exe" -ArgumentList "--install-archive=`"$arc`" --system-level --do-not-launch-chrome" -PassThru
+          $null = $p.Handle; $null = $p.WaitForExit(180000); Start-Sleep 5
+          "SYS setup exit $($p.ExitCode); installed: $(Test-Path $exe)"
           "SYS user copy: $(Test-Path "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe")"
           powershell -NoProfile -ExecutionPolicy Bypass -File windows/tasks/Remove_Windows_Consumer_Bloat.ps1
-          "SYS exit $LASTEXITCODE; present after: $(Test-Path $exe)"
+          "SYS script exit $LASTEXITCODE; all-users present after: $(Test-Path $exe); user copy after: $(Test-Path "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe")"
           exit 0
