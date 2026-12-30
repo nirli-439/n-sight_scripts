@@ -260,7 +260,8 @@ arrived, and Activation Lock status.
 
 N-central > device > Settings > Device Management for Apple: turn on the user prompt, Save, Display User
 Prompt Now. On the Mac: Continue, then approve in System Settings > General > Device Management. Apple
-requires a person at the Mac for this. No popup: look for `MDMHelper` in
+requires a person at the Mac for this. This is the last approval step of the onboarding: it puts N-able's
+helper back if the agent removed it (it does on new devices until Device Management is on). No popup: look for `MDMHelper` in
 `/Library/Logs/N-central Agent/nagent.log` (`grep -a`, the log is treated as binary).
 
 ### Legacy N-sight MDM enrollment (existing enrollments only)

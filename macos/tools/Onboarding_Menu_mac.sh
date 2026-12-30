@@ -164,6 +164,18 @@ wait_ncentral() {   # right after the install: up to 90 s for the first check-in
     while :; do ncentral_connected && return 0; [[ $SECONDS -lt $end ]] || return 1; sleep 5; done
 }
 mdm_enrolled() { profiles status -type enrollment 2>/dev/null | grep -q 'MDM enrollment: Yes'; }
+# Polled while the MDM dialog is open: puts N-able's popup helper back when the agent removed it
+# (IA-4244, 2026-12-30). The agent task installs the helper first, then stops: agent already there.
+MDM_HELPER=/Library/DeviceManagementHelper/Controller
+MDM_NEXT_TRY=0
+mdm_ready() {
+    mdm_enrolled && return 0
+    [[ ! -f "$MDM_HELPER" && $SECONDS -ge $MDM_NEXT_TRY ]] || return 1
+    MDM_NEXT_TRY=$((SECONDS + 30))
+    stage_file tasks/Install_NCentral_Agent_mac.sh "$WORK/mdm-helper.sh" >>"$LOG_FILE" 2>&1 \
+        && /usr/bin/sudo -n /bin/bash "$WORK/mdm-helper.sh" >>"$LOG_FILE" 2>&1
+    return 1
+}
 no_ext_waiting() { ! systemextensionsctl list 2>/dev/null | grep -q 'waiting for user'; }
 # macOS stores Bitdefender's Full Disk Access as EndpointSecurityClient, not as AllFiles.
 bd_fda()  { tcc_allowed kTCCServiceSystemPolicyAllFiles "$BD_RE" mdm || tcc_allowed kTCCServiceEndpointSecurityClient "$BD_RE"; [[ $? != 1 ]]; }
@@ -178,11 +190,6 @@ request_permissions() {
     [[ -z "${HELFY_NO_PERMS:-}" ]] || return 0
     local waiting r
     echo; echo 'Checking permissions macOS still wants approved...' | tee -a "$LOG_FILE"
-    if [[ -d /Library/DeviceManagementHelper ]] && ! mdm_enrolled; then
-        ask_allow 'Enroll this Mac in MDM' 'Click Continue in the N-able popup, then approve the profile in System Settings > General > Device Management (admin password).
-No popup? N-central > this device > Settings > Device Management for Apple > Display User Prompt Now.' Profiles mdm_enrolled ; r=$(allow_result $?)
-            PERMS_SUMMARY+="MDM enrollment: $r"$'\n'
-    fi
     waiting=$(systemextensionsctl list 2>/dev/null | awk -F'\t' '/waiting for user/{print $NF}' | sed 's/ (.*//' | sort -u | tr '\n' ',' | sed 's/,$//; s/,/, /g')
     if [[ -n "$waiting" ]]; then
         ask_allow 'Allow system extensions' "Turn ON / Allow: $waiting
@@ -206,6 +213,13 @@ No popup? N-central > this device > Settings > Device Management for Apple > Dis
             ask_allow 'Remote support: Screen Recording' 'Turn ON MSP Anywhere / Take Control in Screen & System Audio Recording (Apple requires this one click).' Privacy_ScreenCapture rc_screen ; r=$(allow_result $?)
                 PERMS_SUMMARY+="Remote support Screen Recording: $r"$'\n'
         fi
+    fi
+    # Last: on a new device the agent removes the helper until Device Management is on in N-central.
+    if [[ -d '/Library/N-central Agent' ]] && ! mdm_enrolled; then
+        ask_allow 'Enroll this Mac in MDM' '1. N-central > this device > Settings > Device Management for Apple: turn on the user prompt, Save, Display User Prompt Now.
+2. Click Continue in the N-able popup, then approve the profile in System Settings > General > Device Management (admin password).
+No popup after a minute? Click Display User Prompt Now again.' Profiles mdm_ready ; r=$(allow_result $?)
+            PERMS_SUMMARY+="MDM enrollment: $r"$'\n'
     fi
     [[ -n "$PERMS_SUMMARY" ]] || echo '    nothing to approve' | tee -a "$LOG_FILE"
     return 0
