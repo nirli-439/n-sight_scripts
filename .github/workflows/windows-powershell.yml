@@ -21,6 +21,9 @@ jobs:
       - name: Onboarding menu test (mocked, Windows PowerShell 5.1)
         shell: powershell
         run: ./windows/tools/test_onboarding_menu.ps1
+      - name: OneDrive removal keeps user files
+        shell: powershell
+        run: ./windows/tools/test_remove_onedrive.ps1
       - name: Reject PowerShell 5.1 encoding/parser regressions in changed scripts
         shell: pwsh
         run: |

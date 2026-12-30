@@ -10,7 +10,7 @@
     Designed for N-Sight RMM deployment. Idempotent: safe to run when OneDrive is not installed.
 
 .PARAMETER NoRestart
-    Do not restart the computer after removal. N-Sight can handle reboot via policy.
+    Accepted for old callers; the script never restarts the computer (it would cut onboarding short).
 
 .EXECUTION
     Windows (local):  iex (Get-Content ".\Remove_OneDrive.ps1" -Raw)
@@ -77,7 +77,7 @@ function Uninstall-OneDriveApp {
     try {
         $winget = Get-Command winget -ErrorAction SilentlyContinue
         if ($winget) {
-            $proc = Start-Process -FilePath "winget" -ArgumentList "uninstall", "Microsoft.OneDrive", "--silent", "--accept-source-agreements", "--accept-package-agreements" -Wait -PassThru -NoNewWindow
+            $proc = Start-Process -FilePath "winget" -ArgumentList "uninstall", "Microsoft.OneDrive", "--silent", "--accept-source-agreements" -Wait -PassThru -NoNewWindow
             if ($proc.ExitCode -eq 0) {
                 Write-Log "OneDrive uninstalled via winget." -Level "SUCCESS"
                 return $true
@@ -190,6 +190,13 @@ function Remove-OneDriveFolders {
             "OneDrive"
         ) | ForEach-Object {
             $p = Join-Path $userDir.FullName $_
+            # Never delete a person's files: they may exist only here (not synced, or signed out).
+            if ($_ -eq 'OneDrive' -and (Test-Path -LiteralPath $p)) {
+                $scanErr = $null
+                $file = Get-ChildItem -LiteralPath $p -Recurse -File -Force -ErrorAction SilentlyContinue -ErrorVariable scanErr |
+                    Where-Object { $_.Name -ne 'desktop.ini' } | Select-Object -First 1
+                if ($file -or $scanErr) { Write-Log "KEPT $p - it has files (or could not be read). Move them to Google Drive, then delete it." -Level "WARN"; return }
+            }
             if (Test-Path -LiteralPath $p) {
                 try {
                     & takeown /F "$p" /R /A /D Y 2>$null
@@ -341,7 +348,7 @@ if (-not (Test-IsAdmin)) {
 
 try {
     Stop-OneDriveProcesses
-    Uninstall-OneDriveApp
+    $null = Uninstall-OneDriveApp
     Stop-OneDriveProcesses
     Remove-OneDriveAppx
     Remove-OneDriveTasks
@@ -354,13 +361,6 @@ try {
     Write-Log "OneDrive removal and cleanup completed." -Level "SUCCESS"
     Write-Summary -Status "OK" -Message "OneDrive removed. Reboot recommended for Explorer/GP. Use Google Drive for cloud sync."
 
-    if (-not $NoRestart) {
-        Write-Log "Scheduling reboot in 60 seconds with user notification..."
-        $msg = "OneDrive has been removed. Computer will restart in 1 minute to apply changes. Use Google Drive for cloud storage."
-        Start-Process -FilePath "shutdown.exe" -ArgumentList "/r", "/t", "60", "/c", $msg -NoNewWindow
-    } else {
-        Write-Log "NoRestart: manual reboot recommended."
-    }
     exit $EXIT_SUCCESS
 }
 catch {
